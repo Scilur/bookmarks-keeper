@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>BookmarksReader.API</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BookmarksReader.Services\BookmarksReader.Services.csproj" />
+    <ProjectReference Include="..\BookmarksReader.DAL\BookmarksReader.DAL.csproj" />
+  </ItemGroup>
+
+</Project>

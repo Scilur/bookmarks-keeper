@@ -1,0 +1,231 @@
+﻿using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using BookmarksReader.Services.Descriptions;
+using BookmarksReader.Services.Descriptions.Youtube;
+using BookmarksReader.Services;
+using BookmarksReader.DAL.Storage;
+using BookmarksReader.API.Contracts;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var configuredDatabasePath = Environment.GetEnvironmentVariable("BOOKMARKS_DB");
+if (string.IsNullOrWhiteSpace(configuredDatabasePath))
+{
+    configuredDatabasePath = builder.Configuration["DatabasePath"];
+}
+
+var databasePath = Path.GetFullPath(
+    string.IsNullOrWhiteSpace(configuredDatabasePath) ? "bookmarks.db" : configuredDatabasePath,
+    builder.Environment.ContentRootPath);
+
+var apiToken = Environment.GetEnvironmentVariable("BOOKMARKS_API_TOKEN");
+if (string.IsNullOrWhiteSpace(apiToken))
+{
+    apiToken = builder.Configuration["Api:Token"];
+}
+
+var generatedToken = false;
+
+if (string.IsNullOrWhiteSpace(apiToken))
+{
+    apiToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    generatedToken = true;
+}
+
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+    policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
+
+builder.Services.AddSingleton<IBookmarkStore>(_ => new SqliteBookmarkStore(databasePath));
+builder.Services.AddSingleton<LibraryService>();
+builder.Services.AddSingleton<ImportService>();
+builder.Services.AddSingleton<CleanService>();
+builder.Services.AddSingleton<StatisticsService>();
+builder.Services.AddSingleton<TranscriptService>();
+builder.Services.AddSingleton<ILinkProcessorFactory>(_ =>
+    new LinkProcessorFactory(new ILinkProcessor[] { new YoutubeVideoProcessor() }));
+builder.Services.AddSingleton<DescriptionCollector>();
+
+var app = builder.Build();
+
+if (generatedToken)
+{
+    app.Logger.LogWarning(
+        "No API token configured. A temporary token was generated: {Token}. Set BOOKMARKS_API_TOKEN or Api:Token to pin it.",
+        apiToken);
+}
+
+// Chrome sends a private-network preflight when an extension calls 127.0.0.1; answer it explicitly.
+app.Use(async (context, next) =>
+{
+    if (HttpMethods.IsOptions(context.Request.Method) &&
+        context.Request.Headers.ContainsKey("Access-Control-Request-Private-Network"))
+    {
+        context.Response.Headers["Access-Control-Allow-Private-Network"] = "true";
+    }
+
+    await next();
+});
+
+app.UseCors();
+
+// Everything under /api is protected by the shared token; preflight requests carry no Authorization header.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api") && !HttpMethods.IsOptions(context.Request.Method))
+    {
+        if (!IsAuthorized(context.Request, apiToken))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = "Unauthorized. Send the API token in the \"Authorization: Bearer <token>\" header.",
+            });
+            return;
+        }
+    }
+
+    await next();
+});
+
+app.MapGet("/", () => Results.Ok(new
+{
+    service = "BookmarksReader API",
+    database = databasePath,
+}));
+
+app.MapGet("/api/imports", (LibraryService library) => Results.Ok(library.GetImports()));
+
+app.MapGet("/api/imports/{code}", (string code, LibraryService library) =>
+    library.GetImport(code) is { } document
+        ? Results.Ok(document)
+        : Results.NotFound(new { error = $"There is no import with code \"{code}\"." }));
+
+app.MapPost("/api/imports", (ImportRequest request, ImportService service) =>
+{
+    if (string.IsNullOrWhiteSpace(request.Path) || string.IsNullOrWhiteSpace(request.Code))
+    {
+        return Results.BadRequest(new { error = "Both \"path\" and \"code\" are required." });
+    }
+
+    try
+    {
+        var documentId = service.Import(request.Path, request.Code);
+        return Results.Ok(new { documentId });
+    }
+    catch (ReservedImportCodeException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (DuplicateImportCodeException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+    catch (FileNotFoundException)
+    {
+        return Results.BadRequest(new { error = $"Bookmarks file not found: {request.Path}" });
+    }
+    catch (InvalidDataException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+});
+
+app.MapDelete("/api/imports", (CleanService clean) => Results.Ok(new { deleted = clean.DeleteAll() }));
+
+app.MapDelete("/api/imports/{code}", (string code, CleanService clean) =>
+    clean.Delete(code)
+        ? Results.Ok(new { deleted = code })
+        : Results.NotFound(new { error = $"There is no import with code \"{code}\"." }));
+
+app.MapPost("/api/descriptions/collect", (DescriptionCollector collector, CancellationToken cancellationToken) =>
+    Results.Ok(collector.Collect(cancellationToken)));
+
+app.MapGet("/api/statistics", (string? code, StatisticsService statistics) =>
+{
+    if (string.IsNullOrWhiteSpace(code) || string.Equals(code, ReservedCodes.AllImports, StringComparison.Ordinal))
+    {
+        return Results.Ok(statistics.GetAll());
+    }
+
+    return statistics.GetForImport(code) is { } report
+        ? Results.Ok(report)
+        : Results.NotFound(new { error = $"There is no import with code \"{code}\"." });
+});
+
+app.MapPost("/api/transcripts", (TranscriptRequest request, TranscriptService service) =>
+{
+    try
+    {
+        var submission = new TranscriptSubmission(
+            request.Url,
+            request.VideoId,
+            request.Language,
+            request.IsAutoGenerated,
+            request.CapturedAt,
+            request.Text,
+            request.Segments?.GetRawText());
+
+        var receipt = service.Receive(submission);
+
+        return Results.Ok(new
+        {
+            status = receipt.Created ? "stored" : "updated",
+            receipt.VideoId,
+            receipt.MatchedBookmarks,
+        });
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+});
+
+app.MapGet("/api/transcripts/{videoId}", (string videoId, TranscriptService service) =>
+    service.Get(videoId) is { } transcript
+        ? Results.Ok(new
+        {
+            transcript.VideoId,
+            transcript.Url,
+            transcript.Language,
+            transcript.IsAutoGenerated,
+            transcript.Text,
+            segments = ParseSegments(transcript.SegmentsJson),
+            transcript.CapturedAt,
+        })
+        : Results.NotFound(new { error = $"There is no transcript for video \"{videoId}\"." }));
+
+app.Run();
+
+static JsonElement? ParseSegments(string? json)
+{
+    if (string.IsNullOrWhiteSpace(json))
+    {
+        return null;
+    }
+
+    using var document = JsonDocument.Parse(json);
+    return document.RootElement.Clone();
+}
+
+static bool IsAuthorized(HttpRequest request, string token)
+{
+    if (!request.Headers.TryGetValue("Authorization", out var values))
+    {
+        return false;
+    }
+
+    const string prefix = "Bearer ";
+    var header = values.ToString();
+
+    if (!header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+    {
+        return false;
+    }
+
+    var provided = header[prefix.Length..].Trim();
+    var expectedBytes = Encoding.UTF8.GetBytes(token);
+    var providedBytes = Encoding.UTF8.GetBytes(provided);
+
+    return CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+}

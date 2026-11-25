@@ -1,0 +1,1513 @@
+﻿using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using BookmarksReader.DAL.Bookmarks;
+using Microsoft.Data.Sqlite;
+
+namespace BookmarksReader.DAL.Storage;
+
+/// <summary>
+/// Bookmark storage in SQLite: flat <c>folders</c> and <c>bookmarks</c> tables that can rebuild
+/// the original JSON without losing data.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Every node is stored in two layers: typed columns (for queries and indexes) and
+/// <c>props_json</c>, an exact copy of all node properties except <c>children</c>, kept in the
+/// original order and with the original value literals. It is <c>props_json</c> that is used for
+/// the rebuild, so fields missing from the typed schema (for example <c>guid</c> or
+/// <c>meta_info</c>) are not lost.
+/// </para>
+/// <para>
+/// The order of children is defined by the (parent, <c>position</c>) pair: the position is the index
+/// in the original <c>children</c> array, so folders and bookmarks that live in the same folder are
+/// sorted into one sequence and restored in the right order.
+/// </para>
+/// </remarks>
+public sealed class SqliteBookmarkStore : IBookmarkStore
+{
+    /// <summary>Schema version; written to <c>PRAGMA user_version</c>.</summary>
+    public const int SchemaVersion = 4;
+
+    private const string ChildrenPropertyName = "children";
+    private const string RootsPropertyName = "roots";
+
+    private const string SchemaSql = """
+        CREATE TABLE IF NOT EXISTS documents (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            code               TEXT,
+            source_path        TEXT,
+            source_name        TEXT,
+            length_bytes       INTEGER,
+            sha256             TEXT,
+            root_kind          TEXT    NOT NULL,
+            root_props_json    TEXT,
+            roots_ordinal      INTEGER,
+            imported_at        TEXT    NOT NULL,
+            node_count         INTEGER NOT NULL DEFAULT 0,
+            folder_count       INTEGER NOT NULL DEFAULT 0,
+            bookmark_count     INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS folders (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            document_id         INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+            parent_id           INTEGER          REFERENCES folders (id) ON DELETE CASCADE,
+            position            INTEGER NOT NULL,
+            depth               INTEGER NOT NULL,
+            root_key            TEXT,
+            chrome_id           TEXT,
+            parent_chrome_id    TEXT,
+            title               TEXT,
+            date_added          INTEGER,
+            date_group_modified INTEGER,
+            syncing             INTEGER,
+            folder_type         TEXT,
+            index_value         INTEGER,
+            children_ordinal    INTEGER NOT NULL,
+            props_json          TEXT    NOT NULL,
+            raw_json            TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS descriptions (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            url          TEXT    NOT NULL,
+            status       TEXT    NOT NULL,
+            result_json  TEXT,
+            is_success   INTEGER,
+            errors_json  TEXT,
+            created_at   TEXT    NOT NULL,
+            processed_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS transcripts (
+            id                INTEGER PRIMARY KEY AUTOINCREMENT,
+            video_id          TEXT    NOT NULL UNIQUE,
+            url               TEXT    NOT NULL,
+            language          TEXT,
+            is_auto_generated INTEGER,
+            text              TEXT    NOT NULL,
+            segments_json     TEXT,
+            captured_at       TEXT    NOT NULL,
+            received_at       TEXT    NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS bookmarks (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            document_id      INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+            folder_id        INTEGER          REFERENCES folders (id) ON DELETE CASCADE,
+            description_id   INTEGER          REFERENCES descriptions (id) ON DELETE SET NULL,
+            position         INTEGER NOT NULL,
+            root_key         TEXT,
+            chrome_id        TEXT,
+            parent_chrome_id TEXT,
+            title            TEXT,
+            url              TEXT,
+            date_added       INTEGER,
+            syncing          INTEGER,
+            index_value      INTEGER,
+            props_json       TEXT    NOT NULL,
+            raw_json         TEXT
+        );
+
+        CREATE VIEW IF NOT EXISTS v_nodes AS
+            SELECT document_id, id AS node_id, 'folder' AS kind, parent_id, position, depth,
+                   chrome_id, parent_chrome_id, title, NULL AS url, date_added
+            FROM folders
+            UNION ALL
+            SELECT document_id, id, 'bookmark', folder_id, position, NULL,
+                   chrome_id, parent_chrome_id, title, url, date_added
+            FROM bookmarks;
+        """;
+
+    /// <summary>
+    /// Indexes are kept out of <see cref="SchemaSql"/> so that a bulk import can drop them,
+    /// load the rows and rebuild them afterwards: maintaining nine B-trees per inserted row
+    /// costs several times more than building them once at the end.
+    /// </summary>
+    private const string IndexSql = """
+        CREATE INDEX IF NOT EXISTS ix_folders_parent   ON folders (document_id, parent_id, position);
+        CREATE INDEX IF NOT EXISTS ix_folders_title    ON folders (title);
+        CREATE INDEX IF NOT EXISTS ix_bookmarks_parent ON bookmarks (document_id, folder_id, position);
+        CREATE INDEX IF NOT EXISTS ix_bookmarks_url    ON bookmarks (url);
+        CREATE INDEX IF NOT EXISTS ix_bookmarks_title  ON bookmarks (title);
+
+        CREATE INDEX IF NOT EXISTS ix_bookmarks_description ON bookmarks (description_id);
+        CREATE INDEX IF NOT EXISTS ix_descriptions_status    ON descriptions (status, id);
+        CREATE INDEX IF NOT EXISTS ix_descriptions_url       ON descriptions (url);
+        CREATE INDEX IF NOT EXISTS ix_transcripts_url        ON transcripts (url);
+
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_documents_code ON documents (code);
+
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_folders_root_position
+            ON folders (document_id, position) WHERE parent_id IS NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_folders_child_position
+            ON folders (document_id, parent_id, position) WHERE parent_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_bookmarks_root_position
+            ON bookmarks (document_id, position) WHERE folder_id IS NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_bookmarks_child_position
+            ON bookmarks (document_id, folder_id, position) WHERE folder_id IS NOT NULL;
+        """;
+
+    private const string DropIndexSql = """
+        DROP INDEX IF EXISTS ix_folders_parent;
+        DROP INDEX IF EXISTS ix_folders_title;
+        DROP INDEX IF EXISTS ix_bookmarks_parent;
+        DROP INDEX IF EXISTS ix_bookmarks_url;
+        DROP INDEX IF EXISTS ix_bookmarks_title;
+        DROP INDEX IF EXISTS ix_bookmarks_description;
+        DROP INDEX IF EXISTS ux_folders_root_position;
+        DROP INDEX IF EXISTS ux_folders_child_position;
+        DROP INDEX IF EXISTS ux_bookmarks_root_position;
+        DROP INDEX IF EXISTS ux_bookmarks_child_position;
+        """;
+
+    private readonly string _connectionString;
+    private readonly object _sync = new();
+    private bool _initialized;
+
+    public SqliteBookmarkStore(string databasePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+
+        DatabasePath = Path.GetFullPath(databasePath);
+        _connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = DatabasePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            ForeignKeys = true,
+            Pooling = true,
+        }.ToString();
+    }
+
+    /// <summary>Full path to the database file.</summary>
+    public string DatabasePath { get; }
+
+    /// <summary>Creates the schema if it does not exist yet. Called automatically before an import.</summary>
+    public void Initialize()
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (_initialized)
+            {
+                return;
+            }
+
+            var directory = Path.GetDirectoryName(DatabasePath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            using var connection = OpenConnection();
+
+            using (var versionCommand = connection.CreateCommand())
+            {
+                versionCommand.CommandText = "PRAGMA user_version;";
+                var current = Convert.ToInt32(versionCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+                if (current > SchemaVersion)
+                {
+                    throw new InvalidOperationException(
+                        $"The database was created by a newer schema version ({current} > {SchemaVersion}): {DatabasePath}");
+                }
+            }
+
+            using (var walCommand = connection.CreateCommand())
+            {
+                walCommand.CommandText = "PRAGMA journal_mode=WAL;";
+                walCommand.ExecuteScalar();
+            }
+
+            using (var schemaCommand = connection.CreateCommand())
+            {
+                schemaCommand.CommandText = SchemaSql;
+                schemaCommand.ExecuteNonQuery();
+            }
+
+            // Databases created before schema version 2 have no "code" column yet.
+            if (!HasColumn(connection, "documents", "code"))
+            {
+                Execute(connection, "ALTER TABLE documents ADD COLUMN code TEXT;");
+            }
+
+            // Databases created before schema version 3 have no description link yet.
+            if (!HasColumn(connection, "bookmarks", "description_id"))
+            {
+                Execute(connection, "ALTER TABLE bookmarks ADD COLUMN description_id INTEGER REFERENCES descriptions (id) ON DELETE SET NULL;");
+            }
+
+            using (var indexCommand = connection.CreateCommand())
+            {
+                indexCommand.CommandText = IndexSql;
+                indexCommand.ExecuteNonQuery();
+            }
+
+            using (var versionCommand = connection.CreateCommand())
+            {
+                versionCommand.CommandText = $"PRAGMA user_version={SchemaVersion};";
+                versionCommand.ExecuteNonQuery();
+            }
+
+            _initialized = true;
+        }
+    }
+
+    /// <summary>
+    /// Imports the whole parsed model in a single transaction and returns the document identifier.
+    /// </summary>
+    /// <param name="data">
+    /// The parsed data. Source metadata (path, name, size, SHA-256) is taken from
+    /// <see cref="BookmarksData.Source"/>: the store never touches the file itself.
+    /// </param>
+    /// <param name="code">Unique code the import is stored under.</param>
+    /// <exception cref="DuplicateImportCodeException">An import with this code already exists.</exception>
+    public long Import(BookmarksData data, string code)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+
+        Initialize();
+
+        var source = data.Source;
+        var rootKind = DescribeRoot(data.Root, out var rootPropsJson, out var rootsOrdinal);
+
+        using var connection = OpenConnection();
+
+        if (FindDocumentIdByCode(connection, code) is { } existingDocumentId)
+        {
+            throw new DuplicateImportCodeException(code, existingDocumentId);
+        }
+
+        // A fresh database is loaded with the indexes dropped and rebuilt once at the end:
+        // maintaining nine B-trees per inserted row costs several times more than one bulk build.
+        var bulkLoad = IsEmpty(connection);
+        if (bulkLoad)
+        {
+            Execute(connection, DropIndexSql);
+        }
+
+        try
+        {
+            return ImportCore(connection, data, code, source, rootKind, rootPropsJson, rootsOrdinal);
+        }
+        finally
+        {
+            if (bulkLoad)
+            {
+                Execute(connection, IndexSql);
+            }
+        }
+    }
+
+    private static long ImportCore(
+        SqliteConnection connection,
+        BookmarksData data,
+        string code,
+        BookmarksSource? source,
+        string rootKind,
+        string? rootPropsJson,
+        int? rootsOrdinal)
+    {
+        using var transaction = connection.BeginTransaction();
+
+        var documentId = InsertDocumentRow(
+            connection,
+            transaction,
+            code,
+            source?.Path,
+            source?.Name,
+            source?.LengthBytes,
+            source?.Sha256,
+            rootKind,
+            rootPropsJson,
+            rootsOrdinal);
+
+        using var folderCommand = CreateFolderInsertCommand(connection, transaction);
+        using var bookmarkCommand = CreateBookmarkInsertCommand(connection, transaction);
+
+        var nextFolderId = GetNextId(connection, transaction, "folders");
+        var nextBookmarkId = GetNextId(connection, transaction, "bookmarks");
+
+        var folderCount = 0;
+        var bookmarkCount = 0;
+
+        var stack = new Stack<PendingNode>();
+        for (var i = data.Roots.Count - 1; i >= 0; i--)
+        {
+            stack.Push(new PendingNode(data.Roots[i], ParentRowId: null, Position: i, Depth: 0));
+        }
+
+        while (stack.Count > 0)
+        {
+            var pending = stack.Pop();
+            var item = pending.Item;
+            var propsJson = BuildObjectJson(
+                item.Json,
+                item.IsFolder ? ChildrenPropertyName : null,
+                out var childrenOrdinal);
+            var rawJson = item.Json.ValueKind == JsonValueKind.Object ? null : item.Json.GetRawText();
+
+            long rowId;
+            if (item.IsFolder)
+            {
+                rowId = nextFolderId++;
+                InsertFolder(folderCommand, rowId, documentId, pending, item, propsJson, childrenOrdinal, rawJson);
+                folderCount++;
+            }
+            else
+            {
+                rowId = nextBookmarkId++;
+                InsertBookmark(bookmarkCommand, rowId, documentId, pending, item, propsJson, rawJson);
+                bookmarkCount++;
+            }
+
+            var childCount = item.ChildCount;
+            for (var i = childCount - 1; i >= 0; i--)
+            {
+                stack.Push(new PendingNode(item.Children[i], rowId, Position: i, Depth: pending.Depth + 1));
+            }
+        }
+
+        using (var updateCommand = connection.CreateCommand())
+        {
+            updateCommand.Transaction = transaction;
+            updateCommand.CommandText = """
+                UPDATE documents
+                SET node_count = $nodes, folder_count = $folders, bookmark_count = $bookmarks
+                WHERE id = $id;
+                """;
+            updateCommand.Parameters.AddWithValue("$nodes", folderCount + bookmarkCount);
+            updateCommand.Parameters.AddWithValue("$folders", folderCount);
+            updateCommand.Parameters.AddWithValue("$bookmarks", bookmarkCount);
+            updateCommand.Parameters.AddWithValue("$id", documentId);
+            updateCommand.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return documentId;
+    }
+
+    /// <summary>Renders the document's JSON into a string.</summary>
+    public string ExportJson(long documentId)
+    {
+        using var buffer = new MemoryStream();
+        ExportJson(documentId, buffer);
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
+    /// <summary>Writes the document's JSON to a stream.</summary>
+    public void ExportJson(long documentId, Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+
+        using var connection = OpenConnection();
+        var document = ReadDocumentRow(connection, documentId)
+            ?? throw new InvalidOperationException($"Document {documentId} was not found in the database.");
+
+        var rows = ReadNodeRows(connection, documentId);
+        var childrenLookup = BuildChildrenLookup(rows);
+        var roots = rows.Where(row => row.ParentId is null).OrderBy(row => row.Position).ToList();
+
+        using var writer = new Utf8JsonWriter(destination, new JsonWriterOptions
+        {
+            Indented = false,
+            SkipValidation = true,
+        });
+
+        switch (document.RootKind)
+        {
+            case RootKinds.Array:
+                writer.WriteStartArray();
+                foreach (var root in roots)
+                {
+                    WriteNode(writer, root, childrenLookup);
+                }
+
+                writer.WriteEndArray();
+                break;
+
+            case RootKinds.RootsObject:
+                WriteRootsObject(writer, document, roots, childrenLookup);
+                break;
+
+            case RootKinds.Object:
+                if (roots.Count != 1)
+                {
+                    throw new InvalidDataException(
+                        $"Document {documentId}: expected a single root node, found {roots.Count}.");
+                }
+
+                WriteNode(writer, roots[0], childrenLookup);
+                break;
+
+            default:
+                throw new InvalidDataException(
+                    $"Document {documentId}: unknown root kind \"{document.RootKind}\".");
+        }
+
+        writer.Flush();
+    }
+
+    /// <summary>Writes the document's JSON to a file.</summary>
+    public void ExportJsonToFile(long documentId, string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024);
+        ExportJson(documentId, stream);
+    }
+
+    /// <summary>List of imported documents, newest first.</summary>
+    public IReadOnlyList<StoredDocument> GetDocuments()
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, code, source_path, source_name, length_bytes, sha256, root_kind,
+                   imported_at, node_count, folder_count, bookmark_count
+            FROM documents
+            ORDER BY id DESC;
+            """;
+
+        var result = new List<StoredDocument>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(ReadStoredDocument(reader));
+        }
+
+        return result;
+    }
+
+    public StoredDocument? GetDocument(long documentId)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, code, source_path, source_name, length_bytes, sha256, root_kind,
+                   imported_at, node_count, folder_count, bookmark_count
+            FROM documents
+            WHERE id = $id;
+            """;
+        command.Parameters.AddWithValue("$id", documentId);
+
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? ReadStoredDocument(reader) : null;
+    }
+
+    /// <summary>Finds an imported document by its import code.</summary>
+    public StoredDocument? GetDocumentByCode(string code)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, code, source_path, source_name, length_bytes, sha256, root_kind,
+                   imported_at, node_count, folder_count, bookmark_count
+            FROM documents
+            WHERE code = $code COLLATE BINARY;
+            """;
+        command.Parameters.AddWithValue("$code", code);
+
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? ReadStoredDocument(reader) : null;
+    }
+
+    /// <summary>Deletes a document together with all of its nodes.</summary>
+    public bool DeleteDocument(long documentId)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM documents WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", documentId);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    /// <summary>
+    /// Deletes every import and all of its nodes, leaving an empty but usable database.
+    /// Returns the number of removed imports.
+    /// </summary>
+    public int DeleteAllImports()
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        int importCount;
+        using (var countCommand = connection.CreateCommand())
+        {
+            countCommand.Transaction = transaction;
+            countCommand.CommandText = "SELECT COUNT(*) FROM documents;";
+            importCount = Convert.ToInt32(countCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+
+        using (var deleteCommand = connection.CreateCommand())
+        {
+            deleteCommand.Transaction = transaction;
+            deleteCommand.CommandText = "DELETE FROM documents;";
+            deleteCommand.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return importCount;
+    }
+
+    /// <summary>
+    /// Moves every description stuck in <c>InProcess</c> back to <c>NotProcessed</c>, so an interrupted
+    /// run can be restarted. Returns the number of affected rows.
+    /// </summary>
+    public int ResetInProcessDescriptions()
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE descriptions
+            SET status = $pending
+            WHERE status = $inProcess;
+            """;
+        command.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+        command.Parameters.AddWithValue("$inProcess", DescriptionStatus.InProcess);
+        return command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Links bookmarks that have no description to already processed descriptions with the same URL,
+    /// then creates one pending description per remaining URL. Returns the number of created rows.
+    /// </summary>
+    public int CreateDescriptionsForUnlinkedBookmarks()
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        using (var linkCommand = connection.CreateCommand())
+        {
+            linkCommand.Transaction = transaction;
+            linkCommand.CommandText = """
+                UPDATE bookmarks
+                SET description_id = (
+                    SELECT d.id
+                    FROM descriptions d
+                    WHERE d.url = bookmarks.url AND d.status = $processed
+                    ORDER BY d.id
+                    LIMIT 1)
+                WHERE description_id IS NULL
+                  AND url IS NOT NULL
+                  AND url <> ''
+                  AND EXISTS (
+                      SELECT 1
+                      FROM descriptions d
+                      WHERE d.url = bookmarks.url AND d.status = $processed);
+                """;
+            linkCommand.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+            linkCommand.ExecuteNonQuery();
+        }
+
+        int created;
+        using (var insertCommand = connection.CreateCommand())
+        {
+            insertCommand.Transaction = transaction;
+            insertCommand.CommandText = """
+                INSERT INTO descriptions (url, status, created_at)
+                SELECT DISTINCT b.url, $pending, $createdAt
+                FROM bookmarks b
+                WHERE b.description_id IS NULL
+                  AND b.url IS NOT NULL
+                  AND b.url <> ''
+                  AND NOT EXISTS (SELECT 1 FROM descriptions d WHERE d.url = b.url);
+                """;
+            insertCommand.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+            insertCommand.Parameters.AddWithValue("$createdAt", FormatTimestamp(DateTimeOffset.UtcNow));
+            created = insertCommand.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return created;
+    }
+
+    /// <summary>Returns the next pending description by identifier, or <see langword="null"/> when none is left.</summary>
+    public DescriptionWorkItem? GetNextPendingDescription()
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, url
+            FROM descriptions
+            WHERE status = $pending
+            ORDER BY id
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+
+        using var reader = command.ExecuteReader();
+        return reader.Read()
+            ? new DescriptionWorkItem(reader.GetInt64(0), reader.GetString(1))
+            : null;
+    }
+
+    /// <summary>Marks a pending description as being processed right now.</summary>
+    /// <returns><see langword="true"/> when the status was actually changed.</returns>
+    public bool MarkDescriptionInProcess(long descriptionId)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE descriptions
+            SET status = $inProcess
+            WHERE id = $id AND status = $pending;
+            """;
+        command.Parameters.AddWithValue("$inProcess", DescriptionStatus.InProcess);
+        command.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+        command.Parameters.AddWithValue("$id", descriptionId);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    /// <summary>Finds a processed description with the same URL, ignoring the row being processed.</summary>
+    public long? FindProcessedDescriptionId(string url, long excludeDescriptionId)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id
+            FROM descriptions
+            WHERE url = $url AND status = $processed AND id <> $exclude
+            ORDER BY id
+            LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$url", url);
+        command.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+        command.Parameters.AddWithValue("$exclude", excludeDescriptionId);
+
+        var result = command.ExecuteScalar();
+        return result is null or DBNull ? null : (long)result;
+    }
+
+    /// <summary>Stores the processor result and moves the description to <c>Processed</c>.</summary>
+    public bool CompleteDescription(
+        long descriptionId,
+        string? content,
+        bool isSuccess,
+        string? errors,
+        DateTimeOffset processedAt)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE descriptions
+            SET status = $processed,
+                result_json = $content,
+                is_success = $success,
+                errors_json = $errors,
+                processed_at = $processedAt
+            WHERE id = $id AND status = $inProcess;
+            """;
+        command.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+        command.Parameters.AddWithValue("$inProcess", DescriptionStatus.InProcess);
+        command.Parameters.AddWithValue("$content", (object?)content ?? DBNull.Value);
+        command.Parameters.AddWithValue("$success", isSuccess ? 1 : 0);
+        command.Parameters.AddWithValue("$errors", (object?)errors ?? DBNull.Value);
+        command.Parameters.AddWithValue("$processedAt", FormatTimestamp(processedAt));
+        command.Parameters.AddWithValue("$id", descriptionId);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    /// <summary>Attaches a description to every bookmark with the same URL that has none yet.</summary>
+    public int LinkBookmarksToDescription(long descriptionId, string url)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE bookmarks
+            SET description_id = $id
+            WHERE url = $url AND description_id IS NULL;
+            """;
+        command.Parameters.AddWithValue("$id", descriptionId);
+        command.Parameters.AddWithValue("$url", url);
+        return command.ExecuteNonQuery();
+    }
+
+    /// <summary>Deletes a description row that was superseded by an already processed one.</summary>
+    public bool DeleteDescription(long descriptionId)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM descriptions WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", descriptionId);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    /// <summary>
+    /// Counts folders, links and processing results for one import
+    /// (<paramref name="documentId"/> is <see langword="null"/> for all imports).
+    /// </summary>
+    public ImportStatistics GetStatistics(long? documentId)
+    {
+        Initialize();
+
+        using var connection = OpenConnection();
+        var documentParameter = (object?)documentId ?? DBNull.Value;
+
+        DateTimeOffset? lastProcessedAt;
+        using (var referenceCommand = connection.CreateCommand())
+        {
+            referenceCommand.CommandText = """
+                SELECT MAX(d.processed_at)
+                FROM bookmarks b
+                JOIN descriptions d ON d.id = b.description_id
+                WHERE b.url IS NOT NULL AND b.url <> ''
+                  AND ($document IS NULL OR b.document_id = $document);
+                """;
+            referenceCommand.Parameters.AddWithValue("$document", documentParameter);
+            lastProcessedAt = referenceCommand.ExecuteScalar() switch
+            {
+                string value => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                _ => null,
+            };
+        }
+
+        long folders;
+        using (var folderCommand = connection.CreateCommand())
+        {
+            folderCommand.CommandText = "SELECT COUNT(*) FROM folders WHERE $document IS NULL OR document_id = $document;";
+            folderCommand.Parameters.AddWithValue("$document", documentParameter);
+            folders = Convert.ToInt64(folderCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+
+        long links;
+        long successTotal;
+        long failedTotal;
+        long successLast24Hours;
+        long failedLast24Hours;
+        long successLastHour;
+        long failedLastHour;
+
+        using (var statisticsCommand = connection.CreateCommand())
+        {
+            statisticsCommand.CommandText = """
+                SELECT
+                    COUNT(*),
+                    COALESCE(SUM(CASE WHEN d.status = $processed AND d.is_success = 1 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN d.status = $processed AND d.is_success = 0 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN d.status = $processed AND d.is_success = 1 AND d.processed_at >= $from24 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN d.status = $processed AND d.is_success = 0 AND d.processed_at >= $from24 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN d.status = $processed AND d.is_success = 1 AND d.processed_at >= $from1 THEN 1 ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN d.status = $processed AND d.is_success = 0 AND d.processed_at >= $from1 THEN 1 ELSE 0 END), 0)
+                FROM bookmarks b
+                LEFT JOIN descriptions d ON d.id = b.description_id
+                WHERE b.url IS NOT NULL AND b.url <> ''
+                  AND ($document IS NULL OR b.document_id = $document);
+                """;
+            statisticsCommand.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+            statisticsCommand.Parameters.AddWithValue("$document", documentParameter);
+            statisticsCommand.Parameters.AddWithValue(
+                "$from24",
+                lastProcessedAt is { } reference24 ? FormatTimestamp(reference24.AddHours(-24)) : DBNull.Value);
+            statisticsCommand.Parameters.AddWithValue(
+                "$from1",
+                lastProcessedAt is { } reference1 ? FormatTimestamp(reference1.AddHours(-1)) : DBNull.Value);
+
+            using var reader = statisticsCommand.ExecuteReader();
+            reader.Read();
+            links = reader.GetInt64(0);
+            successTotal = reader.GetInt64(1);
+            failedTotal = reader.GetInt64(2);
+            successLast24Hours = reader.GetInt64(3);
+            failedLast24Hours = reader.GetInt64(4);
+            successLastHour = reader.GetInt64(5);
+            failedLastHour = reader.GetInt64(6);
+        }
+
+        return new ImportStatistics(
+            folders,
+            links,
+            successTotal,
+            failedTotal,
+            successLast24Hours,
+            failedLast24Hours,
+            successLastHour,
+            failedLastHour,
+            lastProcessedAt);
+    }
+
+    /// <summary>Inserts or updates the transcript of a video.</summary>
+    public TranscriptWriteResult SaveTranscript(TranscriptRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentException.ThrowIfNullOrWhiteSpace(record.VideoId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(record.Url);
+
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        long? existingId = null;
+        using (var findCommand = connection.CreateCommand())
+        {
+            findCommand.Transaction = transaction;
+            findCommand.CommandText = "SELECT id FROM transcripts WHERE video_id = $videoId;";
+            findCommand.Parameters.AddWithValue("$videoId", record.VideoId);
+
+            var result = findCommand.ExecuteScalar();
+            if (result is not null and not DBNull)
+            {
+                existingId = (long)result;
+            }
+        }
+
+        var receivedAt = FormatTimestamp(DateTimeOffset.UtcNow);
+
+        if (existingId is long id)
+        {
+            using var updateCommand = connection.CreateCommand();
+            updateCommand.Transaction = transaction;
+            updateCommand.CommandText = """
+                UPDATE transcripts
+                SET url = $url,
+                    language = $language,
+                    is_auto_generated = $auto,
+                    text = $text,
+                    segments_json = $segments,
+                    captured_at = $captured,
+                    received_at = $received
+                WHERE id = $id;
+                """;
+            AddTranscriptParameters(updateCommand, record, receivedAt);
+            updateCommand.Parameters.AddWithValue("$id", id);
+            updateCommand.ExecuteNonQuery();
+            transaction.Commit();
+            return new TranscriptWriteResult(id, Created: false);
+        }
+
+        long newId;
+        using (var insertCommand = connection.CreateCommand())
+        {
+            insertCommand.Transaction = transaction;
+            insertCommand.CommandText = """
+                INSERT INTO transcripts
+                    (video_id, url, language, is_auto_generated, text, segments_json, captured_at, received_at)
+                VALUES
+                    ($videoId, $url, $language, $auto, $text, $segments, $captured, $received);
+                SELECT last_insert_rowid();
+                """;
+            AddTranscriptParameters(insertCommand, record, receivedAt);
+            newId = (long)insertCommand.ExecuteScalar()!;
+        }
+
+        transaction.Commit();
+        return new TranscriptWriteResult(newId, Created: true);
+    }
+
+    /// <summary>Returns the stored transcript of a video, or <see langword="null"/>.</summary>
+    public TranscriptRecord? GetTranscript(string videoId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoId);
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT video_id, url, language, is_auto_generated, text, segments_json, captured_at
+            FROM transcripts
+            WHERE video_id = $videoId;
+            """;
+        command.Parameters.AddWithValue("$videoId", videoId);
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        return new TranscriptRecord(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetString(2),
+            reader.IsDBNull(3) ? null : reader.GetInt64(3) == 1,
+            reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
+    }
+
+    /// <summary>Number of bookmarks that point to the same video (same URL or containing the video id).</summary>
+    public int CountBookmarksForVideo(string url, string videoId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        ArgumentException.ThrowIfNullOrWhiteSpace(videoId);
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*)
+            FROM bookmarks
+            WHERE url = $url OR url LIKE '%' || $videoId || '%';
+            """;
+        command.Parameters.AddWithValue("$url", url);
+        command.Parameters.AddWithValue("$videoId", videoId);
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    private static void AddTranscriptParameters(SqliteCommand command, TranscriptRecord record, string receivedAt)
+    {
+        command.Parameters.AddWithValue("$videoId", record.VideoId);
+        command.Parameters.AddWithValue("$url", record.Url);
+        command.Parameters.AddWithValue("$language", (object?)record.Language ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$auto",
+            record.IsAutoGenerated is { } isAutoGenerated ? (isAutoGenerated ? 1 : 0) : DBNull.Value);
+        command.Parameters.AddWithValue("$text", record.Text);
+        command.Parameters.AddWithValue("$segments", (object?)record.SegmentsJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$captured", FormatTimestamp(record.CapturedAt));
+        command.Parameters.AddWithValue("$received", receivedAt);
+    }
+
+    private static string FormatTimestamp(DateTimeOffset value) =>
+        value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+
+    private SqliteConnection OpenConnection()
+    {
+        var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA synchronous=NORMAL;";
+        command.ExecuteNonQuery();
+
+        return connection;
+    }
+
+    private static long InsertDocumentRow(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        string code,
+        string? sourcePath,
+        string? sourceName,
+        long? length,
+        string? sha256,
+        string rootKind,
+        string? rootPropsJson,
+        int? rootsOrdinal)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO documents
+                (code, source_path, source_name, length_bytes, sha256, root_kind, root_props_json, roots_ordinal, imported_at)
+            VALUES
+                ($code, $path, $name, $length, $sha256, $kind, $rootProps, $rootsOrdinal, $importedAt);
+            SELECT last_insert_rowid();
+            """;
+        command.Parameters.AddWithValue("$code", code);
+        command.Parameters.AddWithValue("$path", (object?)sourcePath ?? DBNull.Value);
+        command.Parameters.AddWithValue("$name", (object?)sourceName ?? DBNull.Value);
+        command.Parameters.AddWithValue("$length", (object?)length ?? DBNull.Value);
+        command.Parameters.AddWithValue("$sha256", (object?)sha256 ?? DBNull.Value);
+        command.Parameters.AddWithValue("$kind", rootKind);
+        command.Parameters.AddWithValue("$rootProps", (object?)rootPropsJson ?? DBNull.Value);
+        command.Parameters.AddWithValue("$rootsOrdinal", (object?)rootsOrdinal ?? DBNull.Value);
+        command.Parameters.AddWithValue("$importedAt", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+
+        return (long)command.ExecuteScalar()!;
+    }
+
+    private static SqliteCommand CreateFolderInsertCommand(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO folders
+                (id, document_id, parent_id, position, depth, root_key, chrome_id, parent_chrome_id, title,
+                 date_added, date_group_modified, syncing, folder_type, index_value, children_ordinal,
+                 props_json, raw_json)
+            VALUES
+                ($rowId, $document, $parent, $position, $depth, $rootKey, $chromeId, $parentChromeId, $title,
+                 $dateAdded, $dateGroupModified, $syncing, $folderType, $indexValue, $childrenOrdinal,
+                 $props, $raw);
+            """;
+
+        command.Parameters.Add("$rowId", SqliteType.Integer);
+        command.Parameters.Add("$document", SqliteType.Integer);
+        command.Parameters.Add("$parent", SqliteType.Integer);
+        command.Parameters.Add("$position", SqliteType.Integer);
+        command.Parameters.Add("$depth", SqliteType.Integer);
+        command.Parameters.Add("$rootKey", SqliteType.Text);
+        command.Parameters.Add("$chromeId", SqliteType.Text);
+        command.Parameters.Add("$parentChromeId", SqliteType.Text);
+        command.Parameters.Add("$title", SqliteType.Text);
+        command.Parameters.Add("$dateAdded", SqliteType.Integer);
+        command.Parameters.Add("$dateGroupModified", SqliteType.Integer);
+        command.Parameters.Add("$syncing", SqliteType.Integer);
+        command.Parameters.Add("$folderType", SqliteType.Text);
+        command.Parameters.Add("$indexValue", SqliteType.Integer);
+        command.Parameters.Add("$childrenOrdinal", SqliteType.Integer);
+        command.Parameters.Add("$props", SqliteType.Text);
+        command.Parameters.Add("$raw", SqliteType.Text);
+        return command;
+    }
+
+    private static void InsertFolder(
+        SqliteCommand command,
+        long rowId,
+        long documentId,
+        PendingNode pending,
+        BookmarkItem item,
+        string propsJson,
+        int childrenOrdinal,
+        string? rawJson)
+    {
+        command.Parameters["$rowId"].Value = rowId;
+        command.Parameters["$document"].Value = documentId;
+        command.Parameters["$parent"].Value = (object?)pending.ParentRowId ?? DBNull.Value;
+        command.Parameters["$position"].Value = pending.Position;
+        command.Parameters["$depth"].Value = pending.Depth;
+        command.Parameters["$rootKey"].Value = (object?)item.RootKey ?? DBNull.Value;
+        command.Parameters["$chromeId"].Value = (object?)item.Id ?? DBNull.Value;
+        command.Parameters["$parentChromeId"].Value = (object?)item.ParentId ?? DBNull.Value;
+        command.Parameters["$title"].Value = (object?)item.Title ?? DBNull.Value;
+        command.Parameters["$dateAdded"].Value = (object?)item.DateAddedMilliseconds ?? DBNull.Value;
+        command.Parameters["$dateGroupModified"].Value = (object?)item.DateGroupModifiedMilliseconds ?? DBNull.Value;
+        command.Parameters["$syncing"].Value = item.Syncing is { } syncing ? (syncing ? 1 : 0) : DBNull.Value;
+        command.Parameters["$folderType"].Value = (object?)item.FolderType ?? DBNull.Value;
+        command.Parameters["$indexValue"].Value = (object?)item.Index ?? DBNull.Value;
+        command.Parameters["$childrenOrdinal"].Value = childrenOrdinal;
+        command.Parameters["$props"].Value = propsJson;
+        command.Parameters["$raw"].Value = (object?)rawJson ?? DBNull.Value;
+
+        command.ExecuteNonQuery();
+    }
+
+    private static SqliteCommand CreateBookmarkInsertCommand(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO bookmarks
+                (id, document_id, folder_id, position, root_key, chrome_id, parent_chrome_id, title, url,
+                 date_added, syncing, index_value, props_json, raw_json)
+            VALUES
+                ($rowId, $document, $folder, $position, $rootKey, $chromeId, $parentChromeId, $title, $url,
+                 $dateAdded, $syncing, $indexValue, $props, $raw);
+            """;
+
+        command.Parameters.Add("$rowId", SqliteType.Integer);
+        command.Parameters.Add("$document", SqliteType.Integer);
+        command.Parameters.Add("$folder", SqliteType.Integer);
+        command.Parameters.Add("$position", SqliteType.Integer);
+        command.Parameters.Add("$rootKey", SqliteType.Text);
+        command.Parameters.Add("$chromeId", SqliteType.Text);
+        command.Parameters.Add("$parentChromeId", SqliteType.Text);
+        command.Parameters.Add("$title", SqliteType.Text);
+        command.Parameters.Add("$url", SqliteType.Text);
+        command.Parameters.Add("$dateAdded", SqliteType.Integer);
+        command.Parameters.Add("$syncing", SqliteType.Integer);
+        command.Parameters.Add("$indexValue", SqliteType.Integer);
+        command.Parameters.Add("$props", SqliteType.Text);
+        command.Parameters.Add("$raw", SqliteType.Text);
+        return command;
+    }
+
+    private static void InsertBookmark(
+        SqliteCommand command,
+        long rowId,
+        long documentId,
+        PendingNode pending,
+        BookmarkItem item,
+        string propsJson,
+        string? rawJson)
+    {
+        command.Parameters["$rowId"].Value = rowId;
+        command.Parameters["$document"].Value = documentId;
+        command.Parameters["$folder"].Value = (object?)pending.ParentRowId ?? DBNull.Value;
+        command.Parameters["$position"].Value = pending.Position;
+        command.Parameters["$rootKey"].Value = (object?)item.RootKey ?? DBNull.Value;
+        command.Parameters["$chromeId"].Value = (object?)item.Id ?? DBNull.Value;
+        command.Parameters["$parentChromeId"].Value = (object?)item.ParentId ?? DBNull.Value;
+        command.Parameters["$title"].Value = (object?)item.Title ?? DBNull.Value;
+        command.Parameters["$url"].Value = (object?)item.Url ?? DBNull.Value;
+        command.Parameters["$dateAdded"].Value = (object?)item.DateAddedMilliseconds ?? DBNull.Value;
+        command.Parameters["$syncing"].Value = item.Syncing is { } syncing ? (syncing ? 1 : 0) : DBNull.Value;
+        command.Parameters["$indexValue"].Value = (object?)item.Index ?? DBNull.Value;
+        command.Parameters["$props"].Value = propsJson;
+        command.Parameters["$raw"].Value = (object?)rawJson ?? DBNull.Value;
+
+        command.ExecuteNonQuery();
+    }
+
+    private static long GetNextId(SqliteConnection connection, SqliteTransaction transaction, string table)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"SELECT COALESCE(MAX(id), 0) + 1 FROM {table};";
+        return (long)command.ExecuteScalar()!;
+    }
+
+    private static bool HasColumn(SqliteConnection connection, string table, string column)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info({table});";
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static long? FindDocumentIdByCode(SqliteConnection connection, string code)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id FROM documents WHERE code = $code COLLATE BINARY LIMIT 1;";
+        command.Parameters.AddWithValue("$code", code);
+
+        var result = command.ExecuteScalar();
+        return result is null or DBNull ? null : (long)result;
+    }
+
+    private static bool IsEmpty(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT NOT EXISTS (SELECT 1 FROM documents);";
+        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) == 1;
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private static DocumentRow? ReadDocumentRow(SqliteConnection connection, long documentId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT root_kind, root_props_json, roots_ordinal
+            FROM documents
+            WHERE id = $id;
+            """;
+        command.Parameters.AddWithValue("$id", documentId);
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        return new DocumentRow(
+            reader.GetString(0),
+            reader.IsDBNull(1) ? null : reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetInt32(2));
+    }
+
+    private static List<NodeRow> ReadNodeRows(SqliteConnection connection, long documentId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 1 AS is_folder, id, parent_id, position, children_ordinal, props_json, raw_json, root_key
+            FROM folders
+            WHERE document_id = $document
+            UNION ALL
+            SELECT 0, id, folder_id, position, 0, props_json, raw_json, root_key
+            FROM bookmarks
+            WHERE document_id = $document;
+            """;
+        command.Parameters.AddWithValue("$document", documentId);
+
+        var rows = new List<NodeRow>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            rows.Add(new NodeRow(
+                IsFolder: reader.GetInt32(0) == 1,
+                Id: reader.GetInt64(1),
+                ParentId: reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                Position: reader.GetInt32(3),
+                ChildrenOrdinal: reader.GetInt32(4),
+                PropsJson: reader.GetString(5),
+                RawJson: reader.IsDBNull(6) ? null : reader.GetString(6),
+                RootKey: reader.IsDBNull(7) ? null : reader.GetString(7)));
+        }
+
+        return rows;
+    }
+
+    private static Dictionary<long, List<NodeRow>> BuildChildrenLookup(List<NodeRow> rows)
+    {
+        var lookup = new Dictionary<long, List<NodeRow>>();
+
+        foreach (var row in rows)
+        {
+            if (row.ParentId is not { } parentId)
+            {
+                continue;
+            }
+
+            if (!lookup.TryGetValue(parentId, out var children))
+            {
+                lookup[parentId] = children = new List<NodeRow>();
+            }
+
+            children.Add(row);
+        }
+
+        foreach (var children in lookup.Values)
+        {
+            children.Sort(static (left, right) => left.Position.CompareTo(right.Position));
+        }
+
+        return lookup;
+    }
+
+    private static void WriteNode(Utf8JsonWriter writer, NodeRow row, Dictionary<long, List<NodeRow>> childrenLookup)
+    {
+        if (row.RawJson is not null)
+        {
+            writer.WriteRawValue(row.RawJson, skipInputValidation: true);
+            return;
+        }
+
+        using var propsDocument = JsonDocument.Parse(row.PropsJson);
+        writer.WriteStartObject();
+
+        var index = 0;
+        var childrenWritten = false;
+
+        foreach (var property in propsDocument.RootElement.EnumerateObject())
+        {
+            if (!childrenWritten && index == row.ChildrenOrdinal)
+            {
+                WriteChildren(writer, row, childrenLookup);
+                childrenWritten = true;
+            }
+
+            writer.WritePropertyName(property.Name);
+            writer.WriteRawValue(property.Value.GetRawText(), skipInputValidation: true);
+            index++;
+        }
+
+        if (!childrenWritten)
+        {
+            WriteChildren(writer, row, childrenLookup);
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static void WriteChildren(Utf8JsonWriter writer, NodeRow row, Dictionary<long, List<NodeRow>> childrenLookup)
+    {
+        if (!row.IsFolder)
+        {
+            return;
+        }
+
+        writer.WritePropertyName(ChildrenPropertyName);
+        writer.WriteStartArray();
+
+        if (childrenLookup.TryGetValue(row.Id, out var children))
+        {
+            foreach (var child in children)
+            {
+                WriteNode(writer, child, childrenLookup);
+            }
+        }
+
+        writer.WriteEndArray();
+    }
+
+    private static void WriteRootsObject(
+        Utf8JsonWriter writer,
+        DocumentRow document,
+        List<NodeRow> roots,
+        Dictionary<long, List<NodeRow>> childrenLookup)
+    {
+        using var propsDocument = JsonDocument.Parse(document.RootPropsJson ?? "{}");
+        var ordinal = document.RootsOrdinal ?? propsDocument.RootElement.GetPropertyCount();
+
+        writer.WriteStartObject();
+        var index = 0;
+        var rootsWritten = false;
+
+        foreach (var property in propsDocument.RootElement.EnumerateObject())
+        {
+            if (!rootsWritten && index == ordinal)
+            {
+                WriteRootsProperty(writer, roots, childrenLookup);
+                rootsWritten = true;
+            }
+
+            writer.WritePropertyName(property.Name);
+            writer.WriteRawValue(property.Value.GetRawText(), skipInputValidation: true);
+            index++;
+        }
+
+        if (!rootsWritten)
+        {
+            WriteRootsProperty(writer, roots, childrenLookup);
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static void WriteRootsProperty(
+        Utf8JsonWriter writer,
+        List<NodeRow> roots,
+        Dictionary<long, List<NodeRow>> childrenLookup)
+    {
+        writer.WritePropertyName(RootsPropertyName);
+        writer.WriteStartObject();
+
+        foreach (var root in roots)
+        {
+            var key = root.RootKey
+                ?? throw new InvalidDataException($"Root node {root.Id} has no root_key, so the branch name cannot be restored.");
+
+            writer.WritePropertyName(key);
+            WriteNode(writer, root, childrenLookup);
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static string DescribeRoot(JsonElement root, out string? rootPropsJson, out int? rootsOrdinal)
+    {
+        switch (root.ValueKind)
+        {
+            case JsonValueKind.Array:
+                rootPropsJson = null;
+                rootsOrdinal = null;
+                return RootKinds.Array;
+
+            case JsonValueKind.Object
+                when root.TryGetProperty(RootsPropertyName, out var rootsElement) &&
+                     rootsElement.ValueKind == JsonValueKind.Object:
+                rootPropsJson = BuildObjectJson(root, RootsPropertyName, out var ordinal);
+                rootsOrdinal = ordinal;
+                return RootKinds.RootsObject;
+
+            case JsonValueKind.Object:
+                rootPropsJson = null;
+                rootsOrdinal = null;
+                return RootKinds.Object;
+
+            default:
+                throw new InvalidDataException(
+                    $"The bookmarks file root must be a JSON array or object, but {root.ValueKind} was found.");
+        }
+    }
+
+    /// <summary>
+    /// Serializes an object without one property, preserving the order of the rest and the original
+    /// value literals. Returns the position of the skipped property among all properties of the object.
+    /// </summary>
+    private static string BuildObjectJson(JsonElement element, string? skippedPropertyName, out int skippedOrdinal)
+    {
+        skippedOrdinal = -1;
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return "{}";
+        }
+
+        var builder = new StringBuilder(128);
+        builder.Append('{');
+
+        var ordinal = 0;
+        var written = 0;
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (skippedPropertyName is not null && property.NameEquals(skippedPropertyName))
+            {
+                skippedOrdinal = ordinal++;
+                continue;
+            }
+
+            if (written++ > 0)
+            {
+                builder.Append(',');
+            }
+
+            builder.Append('"')
+                .Append(GetQuotedName(property.Name))
+                .Append("\":")
+                .Append(property.Value.GetRawText());
+
+            ordinal++;
+        }
+
+        builder.Append('}');
+
+        if (skippedOrdinal < 0)
+        {
+            skippedOrdinal = ordinal;
+        }
+
+        return builder.ToString();
+    }
+
+    private static readonly ConcurrentDictionary<string, string> QuotedNames = new(StringComparer.Ordinal);
+
+    private static string GetQuotedName(string propertyName) => QuotedNames.GetOrAdd(
+        propertyName,
+        static name => JsonEncodedText.Encode(name, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString());
+
+    private static StoredDocument ReadStoredDocument(SqliteDataReader reader) => new(
+        Id: reader.GetInt64(0),
+        Code: reader.IsDBNull(1) ? null : reader.GetString(1),
+        SourcePath: reader.IsDBNull(2) ? null : reader.GetString(2),
+        SourceName: reader.IsDBNull(3) ? null : reader.GetString(3),
+        LengthBytes: reader.IsDBNull(4) ? null : reader.GetInt64(4),
+        Sha256: reader.IsDBNull(5) ? null : reader.GetString(5),
+        RootKind: reader.GetString(6),
+        ImportedAt: DateTimeOffset.Parse(reader.GetString(7), CultureInfo.InvariantCulture),
+        NodeCount: reader.GetInt32(8),
+        FolderCount: reader.GetInt32(9),
+        BookmarkCount: reader.GetInt32(10));
+
+    private readonly record struct PendingNode(BookmarkItem Item, long? ParentRowId, int Position, int Depth);
+
+    private sealed record DocumentRow(string RootKind, string? RootPropsJson, int? RootsOrdinal);
+
+    private sealed record NodeRow(
+        bool IsFolder,
+        long Id,
+        long? ParentId,
+        int Position,
+        int ChildrenOrdinal,
+        string PropsJson,
+        string? RawJson,
+        string? RootKey);
+}
+
+/// <summary>Supported root shapes of the file.</summary>
+public static class RootKinds
+{
+    public const string Array = "array";
+    public const string RootsObject = "roots-object";
+    public const string Object = "object";
+}
