@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube Transcript Getter",
+  "version": "1.0.0",
+  "description": "Reads the transcript of the current YouTube video and sends it to the BookmarksReader API.",
+  "action": {
+    "default_title": "Read Transcript",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/watch*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

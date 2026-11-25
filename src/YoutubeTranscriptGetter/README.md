@@ -1,0 +1,46 @@
+# YouTube Transcript Getter
+
+Chrome extension that reads the transcript of the current YouTube video and posts it to the
+BookmarksReader API.
+
+## Install
+
+1. Start the API (`BookmarksReader.API`), for example:
+   ```powershell
+   $env:BOOKMARKS_API_TOKEN = "your-token"
+   $env:ASPNETCORE_URLS = "http://127.0.0.1:5099"
+   dotnet run --project src\BookmarksReader\BookmarksReader.API
+   ```
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select this
+   folder (`src\YoutubeTranscriptGetter`).
+3. Edit `config.json` in this folder:
+   ```json
+   {
+     "apiUrl": "http://127.0.0.1:5099/api/transcripts",
+     "apiToken": "your-token"
+   }
+   ```
+   After changing the file, press the reload button for the extension on `chrome://extensions`.
+4. Open a YouTube video, click the extension icon and press **Read Transcript**.
+
+## How it works
+
+- `content.js` runs on `youtube.com/watch` pages. It clicks the video's **Show transcript**
+  control (expanding the description or the “more” menu if needed), waits for the transcript
+  panel and reads its segments, including timestamps.
+- `popup.js` sends the extracted transcript to the API with a `Bearer` token, logs the request and
+  the response to the extension console, and shows the result.
+- `config.json` holds the API endpoint and token; it is read every time you press the button.
+
+## Console logs
+
+Right-click the extension popup and choose **Inspect** to see `[transcript-getter] request` and
+`[transcript-getter] response` entries.
+
+## Limitations
+
+- The video must have captions (manual or auto-generated); otherwise the panel is absent.
+- The extension follows YouTube's UI, so a redesign or an unusual locale can break the selectors.
+  Russian and English button labels are recognised.
+- The API endpoint must be reachable from the browser; `http://127.0.0.1` works for a locally
+  running API.

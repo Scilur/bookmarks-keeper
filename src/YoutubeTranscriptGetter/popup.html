@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Read Transcript</title>
+  <style>
+    body {
+      margin: 12px;
+      width: 260px;
+      font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #1f1f1f;
+    }
+
+    button {
+      width: 100%;
+      padding: 9px 12px;
+      border: 0;
+      border-radius: 6px;
+      background: #c4302b;
+      color: #fff;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    p {
+      margin: 10px 0 0;
+      color: #5f6368;
+      word-break: break-word;
+    }
+
+    p.error {
+      color: #c5221f;
+    }
+  </style>
+</head>
+<body>
+  <button id="read" type="button">Read Transcript</button>
+  <p id="status">Open a YouTube video, then press the button.</p>
+  <script src="popup.js"></script>
+</body>
+</html>
