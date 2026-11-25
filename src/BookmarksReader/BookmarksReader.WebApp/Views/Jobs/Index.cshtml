@@ -1,0 +1,49 @@
+@{
+    ViewData["Title"] = "Jobs";
+}
+
+<div id="app" v-cloak>
+    <h1 class="h3 mb-3">Background jobs</h1>
+
+    <div class="alert alert-danger" v-if="error">{{ error }}</div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white d-flex align-items-center justify-content-between">
+            <span>Description collection</span>
+            <span class="badge" v-bind:class="stateClass">{{ status ? status.state : '…' }}</span>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-md-3">
+                    <div class="text-muted small">Started</div>
+                    <div>{{ format(status && status.startedAt) }}</div>
+                </div>
+                <div class="col-12 col-md-3">
+                    <div class="text-muted small">Finished</div>
+                    <div>{{ format(status && status.finishedAt) }}</div>
+                </div>
+                <div class="col-12 col-md-6" v-if="status && status.lastResult">
+                    <div class="text-muted small">Last run</div>
+                    <div>
+                        created {{ status.lastResult.created.toLocaleString() }},
+                        processed {{ status.lastResult.processed.toLocaleString() }},
+                        failed {{ status.lastResult.failed.toLocaleString() }},
+                        unsupported {{ status.lastResult.unsupported.toLocaleString() }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="alert alert-danger py-2" v-if="status && status.lastError">{{ status.lastError }}</div>
+
+            <div class="d-flex gap-2">
+                <button class="btn btn-success" v-on:click="start" v-bind:disabled="busy || !canStart">Start</button>
+                <button class="btn btn-outline-danger" v-on:click="stop" v-bind:disabled="busy || !canStop">Stop</button>
+                <span class="text-muted small align-self-center">Status refreshes every 2 seconds.</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/jobs.js"></script>
+}

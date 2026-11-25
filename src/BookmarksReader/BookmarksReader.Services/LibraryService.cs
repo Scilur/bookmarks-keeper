@@ -1,4 +1,4 @@
-﻿using BookmarksReader.DAL.Storage;
+using BookmarksReader.DAL.Storage;
 
 namespace BookmarksReader.Services;
 
@@ -22,4 +22,30 @@ public sealed class LibraryService
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         return _store.GetDocumentByCode(code);
     }
+
+    /// <summary>Page of bookmarks of an import, or <see langword="null"/> when the code is unknown.</summary>
+    public PagedResult<BookmarkRow>? GetBookmarks(string code, int page, int pageSize, string? search)
+    {
+        var document = GetImport(code);
+        return document is null ? null : _store.GetBookmarks(document.Id, page, pageSize, search);
+    }
+
+    /// <summary>One bookmark by its identifier.</summary>
+    public BookmarkRow? GetBookmark(long bookmarkId) => _store.GetBookmark(bookmarkId);
+
+    /// <summary>Renames a bookmark; the URL stays untouched.</summary>
+    public bool UpdateBookmarkTitle(long bookmarkId, string title) => _store.UpdateBookmarkTitle(bookmarkId, title);
+
+    /// <summary>Page of folders of an import, or <see langword="null"/> when the code is unknown.</summary>
+    public PagedResult<FolderRow>? GetFolders(string code, int page, int pageSize, string? search)
+    {
+        var document = GetImport(code);
+        return document is null ? null : _store.GetFolders(document.Id, page, pageSize, search);
+    }
+
+    /// <summary>One folder by its identifier.</summary>
+    public FolderRow? GetFolder(long folderId) => _store.GetFolder(folderId);
+
+    /// <summary>Renames a folder.</summary>
+    public bool UpdateFolderTitle(long folderId, string title) => _store.UpdateFolderTitle(folderId, title);
 }

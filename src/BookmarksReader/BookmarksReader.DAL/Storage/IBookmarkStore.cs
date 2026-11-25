@@ -60,4 +60,22 @@ public interface IBookmarkStore
 
     /// <summary>Number of bookmarks that point to the same video (same URL or containing the video id).</summary>
     int CountBookmarksForVideo(string url, string videoId);
+
+    /// <summary>Bookmarks of one import, paged and optionally filtered by title or URL.</summary>
+    PagedResult<BookmarkRow> GetBookmarks(long documentId, int page, int pageSize, string? search);
+
+    /// <summary>One bookmark with the fields shown in the detail form.</summary>
+    BookmarkRow? GetBookmark(long bookmarkId);
+
+    /// <summary>Renames a bookmark; the URL is intentionally not editable.</summary>
+    bool UpdateBookmarkTitle(long bookmarkId, string title);
+
+    /// <summary>Folders of one import, paged and optionally filtered by title.</summary>
+    PagedResult<FolderRow> GetFolders(long documentId, int page, int pageSize, string? search);
+
+    /// <summary>One folder with the fields shown in the detail form.</summary>
+    FolderRow? GetFolder(long folderId);
+
+    /// <summary>Renames a folder, keeping the stored JSON in sync.</summary>
+    bool UpdateFolderTitle(long folderId, string title);
 }

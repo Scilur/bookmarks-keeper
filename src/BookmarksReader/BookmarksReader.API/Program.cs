@@ -6,8 +6,13 @@ using BookmarksReader.Services.Descriptions.Youtube;
 using BookmarksReader.Services;
 using BookmarksReader.DAL.Storage;
 using BookmarksReader.API.Contracts;
+using BookmarksReader.API.Endpoints;
+using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 250L * 1024 * 1024);
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 250L * 1024 * 1024);
 
 var configuredDatabasePath = Environment.GetEnvironmentVariable("BOOKMARKS_DB");
 if (string.IsNullOrWhiteSpace(configuredDatabasePath))
@@ -45,6 +50,7 @@ builder.Services.AddSingleton<TranscriptService>();
 builder.Services.AddSingleton<ILinkProcessorFactory>(_ =>
     new LinkProcessorFactory(new ILinkProcessor[] { new YoutubeVideoProcessor() }));
 builder.Services.AddSingleton<DescriptionCollector>();
+builder.Services.AddSingleton<DescriptionJobService>();
 
 var app = builder.Build();
 
@@ -194,6 +200,9 @@ app.MapGet("/api/transcripts/{videoId}", (string videoId, TranscriptService serv
             transcript.CapturedAt,
         })
         : Results.NotFound(new { error = $"There is no transcript for video \"{videoId}\"." }));
+
+app.MapContentEndpoints();
+app.MapJobEndpoints();
 
 app.Run();
 

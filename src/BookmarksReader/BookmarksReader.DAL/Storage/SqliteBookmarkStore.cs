@@ -26,7 +26,7 @@ namespace BookmarksReader.DAL.Storage;
 /// sorted into one sequence and restored in the right order.
 /// </para>
 /// </remarks>
-public sealed class SqliteBookmarkStore : IBookmarkStore
+public sealed partial class SqliteBookmarkStore : IBookmarkStore
 {
     /// <summary>Schema version; written to <c>PRAGMA user_version</c>.</summary>
     public const int SchemaVersion = 4;

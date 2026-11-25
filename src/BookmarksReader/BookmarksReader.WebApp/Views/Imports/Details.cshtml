@@ -1,0 +1,159 @@
+@model string
+@{
+    ViewData["Title"] = $"Import {Model}";
+}
+
+<div id="app" v-cloak>
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <a asp-controller="Imports" asp-action="Index" class="text-decoration-none small">&larr; Imports</a>
+            <h1 class="h3 mb-0">Import <code>@Model</code></h1>
+        </div>
+        <div class="btn-group" role="group">
+            <button class="btn btn-sm"
+                    v-bind:class="isBookmarks ? 'btn-primary' : 'btn-outline-primary'"
+                    v-on:click="switchTab('bookmarks')">Bookmarks</button>
+            <button class="btn btn-sm"
+                    v-bind:class="!isBookmarks ? 'btn-primary' : 'btn-outline-primary'"
+                    v-on:click="switchTab('folders')">Folders</button>
+        </div>
+    </div>
+
+    <div class="alert alert-danger" v-if="error">{{ error }}</div>
+
+    <div class="row g-3">
+        <div class="col-12 col-xl-7">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white d-flex align-items-center gap-2">
+                    <input class="form-control form-control-sm me-auto" style="max-width: 320px;"
+                           v-model="search" placeholder="Search by title or URL"
+                           v-on:keyup.enter="searchNow" />
+                    <button class="btn btn-sm btn-outline-secondary" v-on:click="searchNow">Search</button>
+                    <select class="form-select form-select-sm" style="width: auto;" v-model.number="pageSize" v-on:change="searchNow">
+                        <option v-bind:value="10">10</option>
+                        <option v-bind:value="25">25</option>
+                        <option v-bind:value="50">50</option>
+                        <option v-bind:value="100">100</option>
+                    </select>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr v-if="isBookmarks">
+                                <th style="width: 60px;">Id</th>
+                                <th>Title</th>
+                                <th>URL</th>
+                                <th>Folder</th>
+                                <th>Description</th>
+                            </tr>
+                            <tr v-else>
+                                <th style="width: 60px;">Id</th>
+                                <th>Title</th>
+                                <th>Parent</th>
+                                <th class="text-end">Depth</th>
+                                <th class="text-end">Children</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in rows" v-bind:key="row.id"
+                                v-on:click="select(row)" style="cursor: pointer;"
+                                v-bind:class="{ 'table-active': selected && selected.id === row.id }">
+                                <td>{{ row.id }}</td>
+                                <template v-if="isBookmarks">
+                                    <td class="text-truncate" style="max-width: 260px;">{{ row.title || '—' }}</td>
+                                    <td class="text-truncate text-muted" style="max-width: 260px;">{{ row.url }}</td>
+                                    <td class="text-truncate" style="max-width: 140px;">{{ row.folderTitle || '—' }}</td>
+                                    <td>
+                                        <span class="badge" v-bind:class="descriptionClass(row)">{{ row.descriptionStatus || 'none' }}</span>
+                                    </td>
+                                </template>
+                                <template v-else>
+                                    <td class="text-truncate" style="max-width: 260px;">{{ row.title || '—' }}</td>
+                                    <td class="text-truncate" style="max-width: 200px;">{{ row.parentTitle || '—' }}</td>
+                                    <td class="text-end">{{ row.depth }}</td>
+                                    <td class="text-end">{{ row.childCount }}</td>
+                                </template>
+                            </tr>
+                            <tr v-if="!loading && rows.length === 0">
+                                <td colspan="5" class="text-center text-muted py-4">Nothing found.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card-footer bg-white d-flex align-items-center">
+                    <span class="text-muted small">
+                        {{ totalCount.toLocaleString() }} rows · page {{ page }} of {{ Math.max(totalPages, 1) }}
+                    </span>
+                    <div class="ms-auto btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary" v-on:click="go(page - 1)" v-bind:disabled="page <= 1">Previous</button>
+                        <button class="btn btn-outline-secondary" v-on:click="go(page + 1)" v-bind:disabled="page >= totalPages">Next</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-xl-5">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white">Details</div>
+                <div class="card-body">
+                    <p class="text-muted mb-0" v-if="!selected">Select a row to see its details.</p>
+
+                    <div v-if="selected">
+                        <div class="mb-3">
+                            <label class="form-label">Title</label>
+                            <input class="form-control" v-model="editTitle" />
+                        </div>
+
+                        <div class="mb-3" v-if="isBookmarks">
+                            <label class="form-label">URL <span class="text-muted small">(not editable)</span></label>
+                            <input class="form-control" v-bind:value="selected.url" readonly />
+                        </div>
+
+                        <div class="mb-3" v-if="isBookmarks">
+                            <label class="form-label">Folder</label>
+                            <input class="form-control" v-bind:value="selected.folderTitle || '—'" readonly />
+                        </div>
+
+                        <div class="mb-3" v-if="isBookmarks">
+                            <label class="form-label">Description</label>
+                            <div>
+                                <span class="badge" v-bind:class="descriptionClass(selected)">{{ selected.descriptionStatus || 'none' }}</span>
+                                <span class="text-muted small ms-2" v-if="selected.descriptionIsSuccess === true">collected successfully</span>
+                                <span class="text-muted small ms-2" v-if="selected.descriptionIsSuccess === false">collected with errors</span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3" v-if="!isBookmarks">
+                            <label class="form-label">Parent</label>
+                            <input class="form-control" v-bind:value="selected.parentTitle || '—'" readonly />
+                        </div>
+
+                        <div class="row g-2 mb-3" v-if="!isBookmarks">
+                            <div class="col">
+                                <label class="form-label">Depth</label>
+                                <input class="form-control" v-bind:value="selected.depth" readonly />
+                            </div>
+                            <div class="col">
+                                <label class="form-label">Children</label>
+                                <input class="form-control" v-bind:value="selected.childCount" readonly />
+                            </div>
+                        </div>
+
+                        <div class="alert alert-success py-2" v-if="message">{{ message }}</div>
+
+                        <button class="btn btn-primary" v-on:click="save" v-bind:disabled="saving">
+                            {{ saving ? 'Saving…' : 'Save' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>window.importCode = @Json.Serialize(Model);</script>
+    <script src="~/js/details.js"></script>
+}

@@ -1,0 +1,105 @@
+using BookmarksReader.WebApp.Infrastructure;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BookmarksReader.WebApp.Controllers;
+
+/// <summary>
+/// Thin proxy between the browser and the BookmarksReader API. Every action forwards one request;
+/// no business logic lives here.
+/// </summary>
+[Authorize]
+[Route("gateway")]
+public sealed class GatewayController : Controller
+{
+    private readonly ApiClient _apiClient;
+
+    public GatewayController(ApiClient apiClient)
+    {
+        _apiClient = apiClient;
+    }
+
+    [HttpGet("imports")]
+    public async Task<IActionResult> GetImports(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync("api/imports", cancellationToken));
+
+    [HttpGet("imports/{code}/bookmarks")]
+    public async Task<IActionResult> GetBookmarks(string code, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync(
+            $"api/imports/{Uri.EscapeDataString(code)}/bookmarks{Request.QueryString}",
+            cancellationToken));
+
+    [HttpGet("imports/{code}/folders")]
+    public async Task<IActionResult> GetFolders(string code, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync(
+            $"api/imports/{Uri.EscapeDataString(code)}/folders{Request.QueryString}",
+            cancellationToken));
+
+    [HttpGet("bookmarks/{id:long}")]
+    public async Task<IActionResult> GetBookmark(long id, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync($"api/bookmarks/{id}", cancellationToken));
+
+    [HttpPut("bookmarks/{id:long}")]
+    public async Task<IActionResult> UpdateBookmark(long id, CancellationToken cancellationToken)
+    {
+        var body = await ReadBodyAsync(cancellationToken);
+        return Proxy(await _apiClient.SendJsonAsync(HttpMethod.Put, $"api/bookmarks/{id}", body, cancellationToken));
+    }
+
+    [HttpGet("folders/{id:long}")]
+    public async Task<IActionResult> GetFolder(long id, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync($"api/folders/{id}", cancellationToken));
+
+    [HttpPut("folders/{id:long}")]
+    public async Task<IActionResult> UpdateFolder(long id, CancellationToken cancellationToken)
+    {
+        var body = await ReadBodyAsync(cancellationToken);
+        return Proxy(await _apiClient.SendJsonAsync(HttpMethod.Put, $"api/folders/{id}", body, cancellationToken));
+    }
+
+    [HttpPost("imports/upload")]
+    [RequestSizeLimit(250L * 1024 * 1024)]
+    public async Task<IActionResult> Upload(
+        [FromForm] IFormFile? file,
+        [FromForm] string? code,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new { error = "A bookmarks JSON file is required." });
+        }
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return BadRequest(new { error = "The import code is required." });
+        }
+
+        return Proxy(await _apiClient.UploadAsync("api/imports/upload", file, code, cancellationToken));
+    }
+
+    [HttpGet("jobs")]
+    public async Task<IActionResult> GetJobs(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync("api/jobs", cancellationToken));
+
+    [HttpPost("jobs/descriptions/start")]
+    public async Task<IActionResult> StartDescriptionJob(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Post, "api/jobs/descriptions/start", json: null, cancellationToken));
+
+    [HttpPost("jobs/descriptions/stop")]
+    public async Task<IActionResult> StopDescriptionJob(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Post, "api/jobs/descriptions/stop", json: null, cancellationToken));
+
+    private async Task<string?> ReadBodyAsync(CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(Request.Body);
+        var body = await reader.ReadToEndAsync(cancellationToken);
+        return string.IsNullOrWhiteSpace(body) ? null : body;
+    }
+
+    private IActionResult Proxy(ApiResult result) => new ContentResult
+    {
+        Content = result.Body,
+        ContentType = "application/json",
+        StatusCode = result.StatusCode,
+    };
+}
