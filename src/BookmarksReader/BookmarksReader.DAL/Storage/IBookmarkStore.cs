@@ -78,4 +78,18 @@ public interface IBookmarkStore
 
     /// <summary>Renames a folder, keeping the stored JSON in sync.</summary>
     bool UpdateFolderTitle(long folderId, string title);
+
+    /// <summary>Descriptions linked to the bookmarks of one import, paged and filtered.</summary>
+    PagedResult<DescriptionRow> GetDescriptions(long documentId, int page, int pageSize, string? search, string? status);
+
+    /// <summary>One description with the stored JSON result and error text.</summary>
+    DescriptionDetail? GetDescription(long descriptionId);
+    /// <summary>Deletes one bookmark; descriptions left without references are removed.</summary>
+    bool DeleteBookmark(long bookmarkId);
+
+    /// <summary>Deletes a folder with its subtree; descriptions left without references are removed.</summary>
+    bool DeleteFolder(long folderId);
+
+    /// <summary>All import codes currently stored.</summary>
+    IReadOnlyList<string> GetImportCodes();
 }

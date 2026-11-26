@@ -1,4 +1,4 @@
-namespace BookmarksReader.DAL.Storage;
+﻿namespace BookmarksReader.DAL.Storage;
 
 /// <summary>A page of rows together with the total row count.</summary>
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize)
@@ -19,7 +19,9 @@ public sealed record BookmarkRow(
     long? DescriptionId,
     string? DescriptionStatus,
     bool? DescriptionIsSuccess,
-    long? DateAddedMilliseconds);
+    long? DateAddedMilliseconds,
+    string? DescriptionResultJson,
+    string? DescriptionErrorsJson);
 
 /// <summary>A folder row prepared for the administration grid.</summary>
 public sealed record FolderRow(

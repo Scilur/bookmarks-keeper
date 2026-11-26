@@ -17,11 +17,16 @@ createApp({
             editTitle: '',
             saving: false,
             message: null,
+            confirm: { visible: false, title: '', message: '', busy: false },
+            pendingDelete: null,
         };
     },
     computed: {
         isBookmarks() {
             return this.tab === 'bookmarks';
+        },
+        isFolders() {
+            return this.tab === 'folders';
         },
     },
     async mounted() {
@@ -33,10 +38,15 @@ createApp({
             this.error = null;
 
             try {
-                const url = `/gateway/imports/${encodeURIComponent(this.code)}/${this.tab}`
-                    + `?page=${this.page}&pageSize=${this.pageSize}&search=${encodeURIComponent(this.search)}`;
+                const params = new URLSearchParams({
+                    page: this.page,
+                    pageSize: this.pageSize,
+                    search: this.search,
+                });
 
+                const url = `/gateway/imports/${encodeURIComponent(this.code)}/${this.tab}?${params.toString()}`;
                 const data = await appApi.get(url);
+
                 this.rows = data.items;
                 this.totalCount = data.totalCount;
                 this.totalPages = data.totalPages;
@@ -63,8 +73,7 @@ createApp({
             this.error = null;
 
             try {
-                const kind = this.isBookmarks ? 'bookmarks' : 'folders';
-                this.selected = await appApi.get(`/gateway/${kind}/${row.id}`);
+                this.selected = await appApi.get(`/gateway/${this.tab}/${row.id}`);
                 this.editTitle = this.selected.title || '';
             } catch (error) {
                 this.error = error.message;
@@ -80,8 +89,7 @@ createApp({
             this.message = null;
 
             try {
-                const kind = this.isBookmarks ? 'bookmarks' : 'folders';
-                await appApi.send(`/gateway/${kind}/${this.selected.id}`, 'PUT', { title: this.editTitle });
+                await appApi.send(`/gateway/${this.tab}/${this.selected.id}`, 'PUT', { title: this.editTitle });
 
                 this.selected.title = this.editTitle;
                 const row = this.rows.find((item) => item.id === this.selected.id);
@@ -94,6 +102,69 @@ createApp({
                 this.error = error.message;
             } finally {
                 this.saving = false;
+            }
+        },
+        askDeleteSelected() {
+            if (!this.selected) {
+                return;
+            }
+
+            const isBookmark = this.isBookmarks;
+            const label = this.selected.title || this.selected.url || `#${this.selected.id}`;
+
+            this.pendingDelete = { kind: this.tab, id: this.selected.id };
+            this.confirm.title = isBookmark ? 'Delete bookmark' : 'Delete folder';
+            this.confirm.message = isBookmark
+                ? `Delete bookmark "${label}"? Its description will be removed if no other bookmark references it.`
+                : `Delete folder "${label}" with all nested folders and bookmarks? Their descriptions will be removed if nobody else references them.`;
+            this.confirm.busy = false;
+            this.confirm.visible = true;
+        },
+        askDeleteImport() {
+            this.pendingDelete = { kind: 'imports', code: this.code };
+            this.confirm.title = 'Delete import';
+            this.confirm.message = `Delete import "${this.code}" with all its folders, bookmarks and descriptions? This cannot be undone.`;
+            this.confirm.busy = false;
+            this.confirm.visible = true;
+        },
+        cancelConfirm() {
+            if (this.confirm.busy) {
+                return;
+            }
+
+            this.confirm.visible = false;
+            this.pendingDelete = null;
+        },
+        async runConfirm() {
+            if (!this.pendingDelete || this.confirm.busy) {
+                return;
+            }
+
+            this.confirm.busy = true;
+            this.error = null;
+
+            try {
+                if (this.pendingDelete.kind === 'imports') {
+                    await appApi.request(`/gateway/imports/${encodeURIComponent(this.pendingDelete.code)}`, { method: 'DELETE' });
+                    window.location.href = '/Imports';
+                    return;
+                }
+
+                await appApi.request(`/gateway/${this.pendingDelete.kind}/${this.pendingDelete.id}`, { method: 'DELETE' });
+
+                this.confirm.visible = false;
+                this.pendingDelete = null;
+                this.selected = null;
+
+                if (this.rows.length === 1 && this.page > 1) {
+                    this.page--;
+                }
+
+                await this.load();
+            } catch (error) {
+                this.error = error.message;
+            } finally {
+                this.confirm.busy = false;
             }
         },
         async go(page) {
@@ -114,6 +185,17 @@ createApp({
             }
 
             return row.descriptionIsSuccess === true ? 'bg-success' : 'bg-danger';
+        },
+        pretty(value) {
+            if (!value) {
+                return '';
+            }
+
+            try {
+                return JSON.stringify(JSON.parse(value), null, 2);
+            } catch (error) {
+                return value;
+            }
         },
     },
 }).mount('#app');

@@ -47,12 +47,20 @@ builder.Services.AddSingleton<ImportService>();
 builder.Services.AddSingleton<CleanService>();
 builder.Services.AddSingleton<StatisticsService>();
 builder.Services.AddSingleton<TranscriptService>();
+var youTubeApiKey = Environment.GetEnvironmentVariable("YOUTUBE_API_KEY");
+if (string.IsNullOrWhiteSpace(youTubeApiKey))
+{
+    youTubeApiKey = builder.Configuration["YouTube:ApiKey"];
+}
+
 builder.Services.AddSingleton<ILinkProcessorFactory>(_ =>
-    new LinkProcessorFactory(new ILinkProcessor[] { new YoutubeVideoProcessor() }));
+    new LinkProcessorFactory(new ILinkProcessor[] { new YoutubeVideoProcessor(youTubeApiKey) }));
 builder.Services.AddSingleton<DescriptionCollector>();
 builder.Services.AddSingleton<DescriptionJobService>();
 
 var app = builder.Build();
+
+app.Logger.LogInformation("YouTube API key configured: {Configured}", !string.IsNullOrWhiteSpace(youTubeApiKey));
 
 if (generatedToken)
 {

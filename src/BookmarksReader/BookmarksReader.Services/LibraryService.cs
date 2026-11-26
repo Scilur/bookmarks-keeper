@@ -1,4 +1,4 @@
-using BookmarksReader.DAL.Storage;
+﻿using BookmarksReader.DAL.Storage;
 
 namespace BookmarksReader.Services;
 
@@ -48,4 +48,19 @@ public sealed class LibraryService
 
     /// <summary>Renames a folder.</summary>
     public bool UpdateFolderTitle(long folderId, string title) => _store.UpdateFolderTitle(folderId, title);
+    /// <summary>Page of descriptions linked to an import, or <see langword="null"/> when the code is unknown.</summary>
+    public PagedResult<DescriptionRow>? GetDescriptions(string code, int page, int pageSize, string? search, string? status)
+    {
+        var document = GetImport(code);
+        return document is null ? null : _store.GetDescriptions(document.Id, page, pageSize, search, status);
+    }
+
+    /// <summary>One description with its stored result.</summary>
+    public DescriptionDetail? GetDescription(long descriptionId) => _store.GetDescription(descriptionId);
+
+    /// <summary>Deletes one bookmark; descriptions left without references are removed.</summary>
+    public bool DeleteBookmark(long bookmarkId) => _store.DeleteBookmark(bookmarkId);
+
+    /// <summary>Deletes a folder with its subtree; descriptions left without references are removed.</summary>
+    public bool DeleteFolder(long folderId) => _store.DeleteFolder(folderId);
 }

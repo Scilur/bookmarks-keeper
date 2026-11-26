@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.Data.Sqlite;
 
 namespace BookmarksReader.DAL.Storage;
@@ -62,7 +62,9 @@ public sealed partial class SqliteBookmarkStore
                 DescriptionId: reader.IsDBNull(7) ? null : reader.GetInt64(7),
                 DescriptionStatus: reader.IsDBNull(8) ? null : reader.GetString(8),
                 DescriptionIsSuccess: reader.IsDBNull(9) ? null : reader.GetInt64(9) == 1,
-                DateAddedMilliseconds: reader.IsDBNull(10) ? null : reader.GetInt64(10)));
+                DateAddedMilliseconds: reader.IsDBNull(10) ? null : reader.GetInt64(10),
+                DescriptionResultJson: null,
+                DescriptionErrorsJson: null));
         }
 
         return new PagedResult<BookmarkRow>(items, total, page, pageSize);
@@ -77,7 +79,8 @@ public sealed partial class SqliteBookmarkStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT b.id, b.title, b.url, b.document_id, d.code, b.folder_id, f.title,
-                   b.description_id, x.status, x.is_success, b.date_added
+                   b.description_id, x.status, x.is_success, b.date_added,
+                   x.result_json, x.errors_json
             FROM bookmarks b
             JOIN documents d ON d.id = b.document_id
             LEFT JOIN folders f ON f.id = b.folder_id
@@ -103,7 +106,9 @@ public sealed partial class SqliteBookmarkStore
             DescriptionId: reader.IsDBNull(7) ? null : reader.GetInt64(7),
             DescriptionStatus: reader.IsDBNull(8) ? null : reader.GetString(8),
             DescriptionIsSuccess: reader.IsDBNull(9) ? null : reader.GetInt64(9) == 1,
-            DateAddedMilliseconds: reader.IsDBNull(10) ? null : reader.GetInt64(10));
+            DateAddedMilliseconds: reader.IsDBNull(10) ? null : reader.GetInt64(10),
+            DescriptionResultJson: reader.IsDBNull(11) ? null : reader.GetString(11),
+            DescriptionErrorsJson: reader.IsDBNull(12) ? null : reader.GetString(12));
     }
 
     /// <summary>Renames a bookmark; the URL is intentionally not editable.</summary>

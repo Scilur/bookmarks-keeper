@@ -528,11 +528,23 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
     public bool DeleteDocument(long documentId)
     {
         Initialize();
+
         using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "DELETE FROM documents WHERE id = $id;";
         command.Parameters.AddWithValue("$id", documentId);
-        return command.ExecuteNonQuery() > 0;
+        var deleted = command.ExecuteNonQuery() > 0;
+
+        if (deleted)
+        {
+            DeleteOrphanDescriptions(connection, transaction);
+        }
+
+        transaction.Commit();
+        return deleted;
     }
 
     /// <summary>

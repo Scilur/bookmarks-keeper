@@ -1,4 +1,4 @@
-using BookmarksReader.WebApp.Infrastructure;
+﻿using BookmarksReader.WebApp.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,6 +9,7 @@ namespace BookmarksReader.WebApp.Controllers;
 /// no business logic lives here.
 /// </summary>
 [Authorize]
+[AutoValidateAntiforgeryToken]
 [Route("gateway")]
 public sealed class GatewayController : Controller
 {
@@ -57,6 +58,26 @@ public sealed class GatewayController : Controller
         return Proxy(await _apiClient.SendJsonAsync(HttpMethod.Put, $"api/folders/{id}", body, cancellationToken));
     }
 
+    [HttpGet("imports/{code}/descriptions")]
+    public async Task<IActionResult> GetDescriptions(string code, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync(
+            $"api/imports/{Uri.EscapeDataString(code)}/descriptions{Request.QueryString}",
+            cancellationToken));
+
+    [HttpGet("descriptions/{id:long}")]
+    public async Task<IActionResult> GetDescription(long id, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync($"api/descriptions/{id}", cancellationToken));
+    [HttpDelete("bookmarks/{id:long}")]
+    public async Task<IActionResult> DeleteBookmark(long id, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Delete, $"api/bookmarks/{id}", json: null, cancellationToken));
+
+    [HttpDelete("folders/{id:long}")]
+    public async Task<IActionResult> DeleteFolder(long id, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Delete, $"api/folders/{id}", json: null, cancellationToken));
+
+    [HttpDelete("imports/{code}")]
+    public async Task<IActionResult> DeleteImport(string code, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Delete, $"api/imports/{Uri.EscapeDataString(code)}", json: null, cancellationToken));
     [HttpPost("imports/upload")]
     [RequestSizeLimit(250L * 1024 * 1024)]
     public async Task<IActionResult> Upload(

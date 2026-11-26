@@ -1,7 +1,15 @@
-﻿using BookmarksReader.DAL.Bookmarks;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using BookmarksReader.DAL.Bookmarks;
 using BookmarksReader.DAL.Storage;
 
 namespace BookmarksReader.Services;
+
+/// <summary>Outcome of an import performed with an automatically adjusted code.</summary>
+/// <param name="DocumentId">Identifier of the stored document.</param>
+/// <param name="Code">Code the document was actually stored under.</param>
+/// <param name="Renamed"><see langword="true"/> when the requested code was taken and a suffix was added.</param>
+public sealed record ImportResult(long DocumentId, string Code, bool Renamed);
 
 /// <summary>
 /// Imports a bookmarks JSON file into the database under a unique code.
@@ -33,5 +41,70 @@ public sealed class ImportService
 
         using var data = new BookmarksDataReader().Read(filePath);
         return _store.Import(data, code);
+    }
+
+    /// <summary>
+    /// Reads the file once and stores it under <paramref name="requestedCode"/>. When that code is
+    /// already used, the first free code of the form <c>code-001</c>, <c>code-002</c>, … is chosen.
+    /// </summary>
+    public ImportResult ImportWithUniqueCode(string filePath, string requestedCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestedCode);
+
+        if (string.Equals(requestedCode, ReservedCodes.AllImports, StringComparison.Ordinal))
+        {
+            throw new ReservedImportCodeException(requestedCode);
+        }
+
+        using var data = new BookmarksDataReader().Read(filePath);
+        var code = requestedCode;
+
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            try
+            {
+                var documentId = _store.Import(data, code);
+                return new ImportResult(
+                    documentId,
+                    code,
+                    Renamed: !string.Equals(code, requestedCode, StringComparison.Ordinal));
+            }
+            catch (DuplicateImportCodeException)
+            {
+                code = BuildNextImportCode(requestedCode, _store.GetImportCodes());
+            }
+        }
+
+        throw new InvalidOperationException($"Could not find a free import code for \"{requestedCode}\".");
+    }
+
+    /// <summary>Picks <c>code-NNN</c> where NNN is one greater than the largest existing suffix.</summary>
+    internal static string BuildNextImportCode(string baseCode, IReadOnlyList<string> existingCodes)
+    {
+        var existing = new HashSet<string>(existingCodes, StringComparer.Ordinal);
+
+        if (!existing.Contains(baseCode))
+        {
+            return baseCode;
+        }
+
+        var prefix = baseCode + "-";
+        var pattern = new Regex("^" + Regex.Escape(prefix) + @"(\d{3,})$", RegexOptions.CultureInvariant);
+        var maximum = 0;
+
+        foreach (var code in existing)
+        {
+            var match = pattern.Match(code);
+
+            if (match.Success &&
+                int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) &&
+                number > maximum)
+            {
+                maximum = number;
+            }
+        }
+
+        return prefix + (maximum + 1).ToString("D3", CultureInfo.InvariantCulture);
     }
 }

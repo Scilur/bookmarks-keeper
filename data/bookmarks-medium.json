@@ -1,0 +1,147 @@
+[
+  {
+    "children": [
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "dateAdded": 1702844990642,
+                            "id": "555",
+                            "index": 0,
+                            "parentId": "554",
+                            "syncing": true,
+                            "title": "Basics of Managed Extensibility Framework",
+                            "url": "https://www.c-sharpcorner.com/UploadFile/UrmimalaPal/basics-of-managed-extensibility-framework/"
+                          },
+                          {
+                            "dateAdded": 1702845013236,
+                            "id": "556",
+                            "index": 1,
+                            "parentId": "554",
+                            "syncing": true,
+                            "title": "Managed Extensibility Framework (MEF) — Autofac 7.0.0 documentation",
+                            "url": "https://autofac.readthedocs.io/en/latest/integration/mef.html"
+                          },
+                          {
+                            "dateAdded": 1702845051608,
+                            "id": "557",
+                            "index": 2,
+                            "parentId": "554",
+                            "syncing": true,
+                            "title": "Using MEF in .NET Core | dotnetthoughts",
+                            "url": "https://dotnetthoughts.net/using-mef-in-dotnet-core/"
+                          },
+						  {
+                                "dateAdded": 1711241984152,
+                                "id": "1360",
+                                "index": 50,
+                                "parentId": "1309",
+                                "syncing": true,
+                                "title": "(4418) Распределенные системы. Паттерны распределенных систем - часть 1 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=4ykhf9s_6-Q"
+                              },
+                              {
+                                "dateAdded": 1719673286939,
+                                "id": "1361",
+                                "index": 51,
+                                "parentId": "1309",
+                                "syncing": true,
+                                "title": "(5725) Flight Booking App Angular | Angular 17 Projects | Angular Project - YouTube",
+                                "url": "https://www.youtube.com/watch?v=Dmvx2EPKOy8"
+                              },
+                              {
+                                "dateAdded": 1719692007169,
+                                "id": "1362",
+                                "index": 52,
+                                "parentId": "1309",
+                                "syncing": true,
+                                "title": "(5728) System Design Dropbox - YouTube",
+                                "url": "https://www.youtube.com/watch?v=t4akRxFCAHc"
+                              },
+                              {
+                                "dateAdded": 1719697158519,
+                                "id": "1363",
+                                "index": 53,
+                                "parentId": "1309",
+                                "syncing": true,
+                                "title": "(5728) Design an Email Automation Platform (Klaviyo, Mailchimp) | System Design - YouTube",
+                                "url": "https://www.youtube.com/watch?v=0Xc2YB2n1nw"
+                              },
+                              {
+                                "dateAdded": 1722519390298,
+                                "id": "1364",
+                                "index": 54,
+                                "parentId": "1309",
+                                "syncing": true,
+                                "title": "(6118) System Design Concepts Course and Interview Prep - YouTube",
+                                "url": "https://www.youtube.com/watch?v=F2FmTdLtb_4"
+                              },
+                              {
+                                "dateAdded": 1724498702020,
+                                "id": "1365",
+                                "index": 55,
+                                "parentId": "1309",
+                                "syncing": true,
+                                "title": "(6469) System Design Interview Concepts [FULL TUTORIAL] - YouTube",
+                                "url": "https://www.youtube.com/watch?v=tIgNvmRO3e0"
+                              }
+                        ],
+                        "dateAdded": 1702844975987,
+                        "dateGroupModified": 1702845051608,
+                        "id": "554",
+                        "index": 1,
+                        "parentId": "544",
+                        "syncing": true,
+                        "title": "MEF"
+                      }
+                    ],
+                    "dateAdded": 1702834672659,
+                    "dateGroupModified": 1709513559397,
+                    "id": "544",
+                    "index": 0,
+                    "parentId": "543",
+                    "syncing": true,
+                    "title": "DB-TOOLS"
+                  }
+                ],
+                "dateAdded": 1673312771801,
+                "dateGroupModified": 1794701040535,
+                "id": "543",
+                "index": 2,
+                "parentId": "433",
+                "syncing": true,
+                "title": "IDEAS"
+              }
+            ],
+            "dateAdded": 1602616328456,
+            "dateGroupModified": 1793057159975,
+            "id": "433",
+            "index": 5,
+            "parentId": "5",
+            "syncing": true,
+            "title": "MY"
+          }
+        ],
+        "dateAdded": 1777742915007,
+        "dateGroupModified": 1793636720497,
+        "folderType": "bookmarks-bar",
+        "id": "5",
+        "index": 0,
+        "parentId": "0",
+        "syncing": true,
+        "title": "Bookmarks bar"
+      }
+    ],
+    "dateAdded": 1794756222752,
+    "id": "0",
+    "syncing": false,
+    "title": ""
+  }
+]

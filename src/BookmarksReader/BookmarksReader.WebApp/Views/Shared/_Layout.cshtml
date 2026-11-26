@@ -1,11 +1,11 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@ViewData["Title"] - BookmarksReader</title>
-    <link rel="stylesheet" href="~/vendor/bootstrap/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" />
+    <link rel="stylesheet" href="~/vendor/bootstrap/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body class="bg-light">
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
@@ -32,9 +32,9 @@
 
 @Html.AntiForgeryToken()
 
-<script src="~/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="~/vendor/vue/vue.global.prod.js"></script>
-<script src="~/js/api.js"></script>
+<script src="~/vendor/bootstrap/bootstrap.bundle.min.js" asp-append-version="true"></script>
+<script src="~/vendor/vue/vue.global.prod.js" asp-append-version="true"></script>
+<script src="~/js/api.js" asp-append-version="true"></script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

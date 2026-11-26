@@ -1,4 +1,4 @@
-@model string
+﻿@model string
 @{
     ViewData["Title"] = $"Import {Model}";
 }
@@ -9,13 +9,16 @@
             <a asp-controller="Imports" asp-action="Index" class="text-decoration-none small">&larr; Imports</a>
             <h1 class="h3 mb-0">Import <code>@Model</code></h1>
         </div>
-        <div class="btn-group" role="group">
-            <button class="btn btn-sm"
-                    v-bind:class="isBookmarks ? 'btn-primary' : 'btn-outline-primary'"
-                    v-on:click="switchTab('bookmarks')">Bookmarks</button>
-            <button class="btn btn-sm"
-                    v-bind:class="!isBookmarks ? 'btn-primary' : 'btn-outline-primary'"
-                    v-on:click="switchTab('folders')">Folders</button>
+        <div class="d-flex gap-2">
+            <div class="btn-group" role="group">
+                <button class="btn btn-sm"
+                        v-bind:class="isBookmarks ? 'btn-primary' : 'btn-outline-primary'"
+                        v-on:click="switchTab('bookmarks')">Bookmarks</button>
+                <button class="btn btn-sm"
+                        v-bind:class="isFolders ? 'btn-primary' : 'btn-outline-primary'"
+                        v-on:click="switchTab('folders')">Folders</button>
+            </div>
+            <button class="btn btn-sm btn-outline-danger" v-on:click="askDeleteImport">Delete import</button>
         </div>
     </div>
 
@@ -125,12 +128,25 @@
                             </div>
                         </div>
 
-                        <div class="mb-3" v-if="!isBookmarks">
+                        <div class="mb-3" v-if="isBookmarks">
+                            <label class="form-label">Description JSON</label>
+                            <pre class="bg-light border rounded p-2 small mb-0"
+                                 style="max-height: 360px; overflow: auto; white-space: pre-wrap;"
+                                 v-if="selected.descriptionResultJson">{{ pretty(selected.descriptionResultJson) }}</pre>
+                            <div v-else-if="selected.descriptionErrorsJson">
+                                <p class="text-muted small mb-1">No result, the processor reported errors:</p>
+                                <pre class="bg-light border rounded p-2 small mb-0 text-danger"
+                                     style="max-height: 200px; overflow: auto; white-space: pre-wrap;">{{ pretty(selected.descriptionErrorsJson) }}</pre>
+                            </div>
+                            <p class="text-muted mb-0" v-else>No description stored for this link yet.</p>
+                        </div>
+
+                        <div class="mb-3" v-if="isFolders">
                             <label class="form-label">Parent</label>
                             <input class="form-control" v-bind:value="selected.parentTitle || '—'" readonly />
                         </div>
 
-                        <div class="row g-2 mb-3" v-if="!isBookmarks">
+                        <div class="row g-2 mb-3" v-if="isFolders">
                             <div class="col">
                                 <label class="form-label">Depth</label>
                                 <input class="form-control" v-bind:value="selected.depth" readonly />
@@ -143,17 +159,24 @@
 
                         <div class="alert alert-success py-2" v-if="message">{{ message }}</div>
 
-                        <button class="btn btn-primary" v-on:click="save" v-bind:disabled="saving">
-                            {{ saving ? 'Saving…' : 'Save' }}
-                        </button>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-primary" v-on:click="save" v-bind:disabled="saving">
+                                {{ saving ? 'Saving…' : 'Save' }}
+                            </button>
+                            <button class="btn btn-outline-danger" v-on:click="askDeleteSelected" v-bind:disabled="saving">
+                                Delete
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
+
+    @await Html.PartialAsync("_ConfirmDelete")
 </div>
 
 @section Scripts {
     <script>window.importCode = @Json.Serialize(Model);</script>
-    <script src="~/js/details.js"></script>
+    <script src="~/js/details.js" asp-append-version="true"></script>
 }

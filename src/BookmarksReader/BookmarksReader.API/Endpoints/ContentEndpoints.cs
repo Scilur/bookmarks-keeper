@@ -1,4 +1,4 @@
-using BookmarksReader.API.Contracts;
+﻿using BookmarksReader.API.Contracts;
 using BookmarksReader.DAL.Storage;
 using BookmarksReader.Services;
 
@@ -69,6 +69,33 @@ public static class ContentEndpoints
                 : Results.NotFound(new { error = $"There is no folder {id}." });
         });
 
+        app.MapGet("/api/imports/{code}/descriptions", (
+            string code,
+            int? page,
+            int? pageSize,
+            string? search,
+            string? status,
+            LibraryService library) =>
+        {
+            var result = library.GetDescriptions(code, page ?? 1, pageSize ?? 50, search, status);
+            return result is null
+                ? Results.NotFound(new { error = $"There is no import with code \"{code}\"." })
+                : Results.Ok(result);
+        });
+
+        app.MapGet("/api/descriptions/{id:long}", (long id, LibraryService library) =>
+            library.GetDescription(id) is { } description
+                ? Results.Ok(description)
+                : Results.NotFound(new { error = $"There is no description {id}." }));
+        app.MapDelete("/api/bookmarks/{id:long}", (long id, LibraryService library) =>
+            library.DeleteBookmark(id)
+                ? Results.NoContent()
+                : Results.NotFound(new { error = $"There is no bookmark {id}." }));
+
+        app.MapDelete("/api/folders/{id:long}", (long id, LibraryService library) =>
+            library.DeleteFolder(id)
+                ? Results.NoContent()
+                : Results.NotFound(new { error = $"There is no folder {id}." }));
         app.MapPost("/api/imports/upload", async (HttpRequest request, ImportService service) =>
         {
             if (!request.HasFormContentType)
@@ -99,8 +126,8 @@ public static class ContentEndpoints
                     await file.CopyToAsync(stream);
                 }
 
-                var documentId = service.Import(path, code);
-                return Results.Ok(new { documentId });
+                var result = service.ImportWithUniqueCode(path, code);
+                return Results.Ok(new { documentId = result.DocumentId, code = result.Code, renamed = result.Renamed });
             }
             catch (DuplicateImportCodeException exception)
             {

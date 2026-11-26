@@ -1,4 +1,4 @@
-[v-cloak] {
+﻿[v-cloak] {
     display: none;
 }
 
@@ -12,4 +12,9 @@ body {
 
 code {
     font-size: 0.85em;
+}
+.file-picker-loading {
+    background-color: #e9ecef;
+    opacity: 0.65;
+    pointer-events: none;
 }
