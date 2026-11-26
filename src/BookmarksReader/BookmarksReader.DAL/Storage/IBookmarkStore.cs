@@ -1,4 +1,4 @@
-﻿using BookmarksReader.DAL.Bookmarks;
+using BookmarksReader.DAL.Bookmarks;
 
 namespace BookmarksReader.DAL.Storage;
 
@@ -32,10 +32,22 @@ public interface IBookmarkStore
     int ResetInProcessDescriptions();
 
     /// <summary>Creates pending descriptions for bookmarks that have none.</summary>
-    int CreateDescriptionsForUnlinkedBookmarks();
+    int CreateDescriptionsForUnlinkedBookmarks(long? documentId = null);
 
     /// <summary>Returns the next pending description by identifier.</summary>
-    DescriptionWorkItem? GetNextPendingDescription();
+    DescriptionWorkItem? GetNextPendingDescription(long? documentId = null);
+
+    /// <summary>
+    /// Number of records a collection run would handle: queued descriptions plus links without any
+    /// description. Zero means the run would finish immediately.
+    /// </summary>
+    int CountPendingWork(long? documentId);
+
+    /// <summary>Number of descriptions stored as failed for the import (or for all imports).</summary>
+    int CountFailedDescriptions(long? documentId);
+
+    /// <summary>Moves one <c>InProcess</c> description back to <c>NotProcessed</c>.</summary>
+    bool ReturnDescriptionToPending(long descriptionId);
 
     /// <summary>Marks a pending description as being processed right now.</summary>
     bool MarkDescriptionInProcess(long descriptionId);
@@ -62,7 +74,7 @@ public interface IBookmarkStore
     int CountBookmarksForVideo(string url, string videoId);
 
     /// <summary>Bookmarks of one import, paged and optionally filtered by title or URL.</summary>
-    PagedResult<BookmarkRow> GetBookmarks(long documentId, int page, int pageSize, string? search);
+    PagedResult<BookmarkRow> GetBookmarks(long documentId, int page, int pageSize, string? search, long? folderId = null);
 
     /// <summary>One bookmark with the fields shown in the detail form.</summary>
     BookmarkRow? GetBookmark(long bookmarkId);
@@ -72,6 +84,12 @@ public interface IBookmarkStore
 
     /// <summary>Folders of one import, paged and optionally filtered by title.</summary>
     PagedResult<FolderRow> GetFolders(long documentId, int page, int pageSize, string? search);
+
+    /// <summary>
+    /// Direct children of a folder (roots when <paramref name="parentId"/> is <see langword="null"/>)
+    /// with the counters of their own level.
+    /// </summary>
+    IReadOnlyList<FolderChildRow> GetFolderChildren(long documentId, long? parentId);
 
     /// <summary>One folder with the fields shown in the detail form.</summary>
     FolderRow? GetFolder(long folderId);
@@ -92,4 +110,31 @@ public interface IBookmarkStore
 
     /// <summary>All import codes currently stored.</summary>
     IReadOnlyList<string> GetImportCodes();
+    /// <summary>Number of pending descriptions that belong to the import (or to all imports).</summary>
+    int CountPendingDescriptions(long? documentId);
+
+    /// <summary>Creates a run row for a background job and returns its identifier.</summary>
+    long CreateJobRun(string jobType, string? mode, long? documentId, string? documentCode, DateTimeOffset startedAt);
+
+    /// <summary>Finishes a job run with the collected counters.</summary>
+    bool FinishJobRun(long runId, string status, DateTimeOffset finishedAt, int processed, int failed, int unsupported, int created, int reused, string? error);
+
+    /// <summary>
+    /// Moves the descriptions of one import back to the queue and unlinks them from its bookmarks.
+    /// With <paramref name="onlyFailed"/> only rows stored with <c>is_success = 0</c> are reset.
+    /// Returns the number of affected descriptions.
+    /// </summary>
+    int ResetDescriptionsForDocument(long documentId, bool onlyFailed);
+
+    /// <summary>Deletes one finished job run; a running run is kept.</summary>
+    bool DeleteJobRun(long runId);
+
+    /// <summary>Deletes every finished job run; returns the number of removed rows.</summary>
+    int ClearJobRuns();
+
+    /// <summary>Recent job runs, newest first.</summary>
+    IReadOnlyList<JobRunRecord> GetJobRuns(int take);
+
+    /// <summary>Marks runs left in <c>Running</c> by a previous process as <c>Interrupted</c>.</summary>
+    int MarkRunningJobRunsInterrupted(DateTimeOffset finishedAt);
 }

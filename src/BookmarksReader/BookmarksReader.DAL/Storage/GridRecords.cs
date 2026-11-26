@@ -23,6 +23,19 @@ public sealed record BookmarkRow(
     string? DescriptionResultJson,
     string? DescriptionErrorsJson);
 
+/// <summary>
+/// One folder of the navigable tree: counters of its own level only, the children are loaded on
+/// demand when the folder is expanded.
+/// </summary>
+public sealed record FolderChildRow(
+    long Id,
+    string? Title,
+    long? ParentId,
+    int Depth,
+    int Position,
+    int FolderCount,
+    int BookmarkCount);
+
 /// <summary>A folder row prepared for the administration grid.</summary>
 public sealed record FolderRow(
     long Id,

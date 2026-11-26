@@ -6,8 +6,16 @@ namespace BookmarksReader.DAL.Storage;
 /// <summary>Grid and edit queries used by the administration UI.</summary>
 public sealed partial class SqliteBookmarkStore
 {
-    /// <summary>Bookmarks of one import, paged and optionally filtered by title or URL.</summary>
-    public PagedResult<BookmarkRow> GetBookmarks(long documentId, int page, int pageSize, string? search)
+    /// <summary>
+    /// Bookmarks of one import, paged and optionally filtered by title or URL. When
+    /// <paramref name="folderId"/> is given, only the bookmarks that sit directly in that folder.
+    /// </summary>
+    public PagedResult<BookmarkRow> GetBookmarks(
+        long documentId,
+        int page,
+        int pageSize,
+        string? search,
+        long? folderId = null)
     {
         Initialize();
 
@@ -17,16 +25,21 @@ public sealed partial class SqliteBookmarkStore
 
         using var connection = OpenConnection();
 
-        var total = CountRows(
-            connection,
-            """
-            SELECT COUNT(*)
-            FROM bookmarks
-            WHERE document_id = $document
-              AND ($search IS NULL OR title LIKE $search OR url LIKE $search);
-            """,
-            documentId,
-            pattern);
+        int total;
+        using (var countCommand = connection.CreateCommand())
+        {
+            countCommand.CommandText = """
+                SELECT COUNT(*)
+                FROM bookmarks
+                WHERE document_id = $document
+                  AND ($folder IS NULL OR folder_id = $folder)
+                  AND ($search IS NULL OR title LIKE $search OR url LIKE $search);
+                """;
+            countCommand.Parameters.AddWithValue("$document", documentId);
+            countCommand.Parameters.AddWithValue("$folder", (object?)folderId ?? DBNull.Value);
+            countCommand.Parameters.AddWithValue("$search", (object?)pattern ?? DBNull.Value);
+            total = Convert.ToInt32(countCommand.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
 
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -37,11 +50,13 @@ public sealed partial class SqliteBookmarkStore
             LEFT JOIN folders f ON f.id = b.folder_id
             LEFT JOIN descriptions x ON x.id = b.description_id
             WHERE b.document_id = $document
+              AND ($folder IS NULL OR b.folder_id = $folder)
               AND ($search IS NULL OR b.title LIKE $search OR b.url LIKE $search)
             ORDER BY b.id
             LIMIT $limit OFFSET $offset;
             """;
         command.Parameters.AddWithValue("$document", documentId);
+        command.Parameters.AddWithValue("$folder", (object?)folderId ?? DBNull.Value);
         command.Parameters.AddWithValue("$search", (object?)pattern ?? DBNull.Value);
         command.Parameters.AddWithValue("$limit", pageSize);
         command.Parameters.AddWithValue("$offset", (page - 1) * pageSize);
@@ -195,6 +210,46 @@ public sealed partial class SqliteBookmarkStore
         }
 
         return new PagedResult<FolderRow>(items, total, page, pageSize);
+    }
+
+    /// <summary>
+    /// Direct children of a folder (roots when <paramref name="parentId"/> is <see langword="null"/>),
+    /// each with the number of its own child folders and its own links.
+    /// </summary>
+    public IReadOnlyList<FolderChildRow> GetFolderChildren(long documentId, long? parentId)
+    {
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT f.id, f.title, f.parent_id, f.depth, f.position,
+                   (SELECT COUNT(*) FROM folders c WHERE c.parent_id = f.id) AS folder_count,
+                   (SELECT COUNT(*) FROM bookmarks b WHERE b.folder_id = f.id) AS bookmark_count
+            FROM folders f
+            WHERE f.document_id = $document
+              AND (($parent IS NULL AND f.parent_id IS NULL) OR f.parent_id = $parent)
+            ORDER BY f.position, f.id;
+            """;
+        command.Parameters.AddWithValue("$document", documentId);
+        command.Parameters.AddWithValue("$parent", (object?)parentId ?? DBNull.Value);
+
+        var items = new List<FolderChildRow>();
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            items.Add(new FolderChildRow(
+                Id: reader.GetInt64(0),
+                Title: reader.IsDBNull(1) ? null : reader.GetString(1),
+                ParentId: reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                Depth: reader.GetInt32(3),
+                Position: reader.GetInt32(4),
+                FolderCount: reader.GetInt32(5),
+                BookmarkCount: reader.GetInt32(6)));
+        }
+
+        return items;
     }
 
     /// <summary>One folder with the fields shown in the detail form.</summary>

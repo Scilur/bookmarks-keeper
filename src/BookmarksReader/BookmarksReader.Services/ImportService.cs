@@ -40,7 +40,11 @@ public sealed class ImportService
         }
 
         using var data = new BookmarksDataReader().Read(filePath);
-        return _store.Import(data, code);
+        var documentId = _store.Import(data, code);
+
+        // A new import of the same links gives the previously failed ones another attempt.
+        _store.ResetDescriptionsForDocument(documentId, onlyFailed: true);
+        return documentId;
     }
 
     /// <summary>
@@ -65,6 +69,10 @@ public sealed class ImportService
             try
             {
                 var documentId = _store.Import(data, code);
+
+                // A new import of the same links gives the previously failed ones another attempt.
+                _store.ResetDescriptionsForDocument(documentId, onlyFailed: true);
+
                 return new ImportResult(
                     documentId,
                     code,

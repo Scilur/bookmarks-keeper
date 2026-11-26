@@ -1,4 +1,4 @@
-﻿@model string
+@model string
 @{
     ViewData["Title"] = $"Import {Model}";
 }
@@ -24,7 +24,7 @@
 
     <div class="alert alert-danger" v-if="error">{{ error }}</div>
 
-    <div class="row g-3">
+    <div class="row g-3" v-if="isBookmarks">
         <div class="col-12 col-xl-7">
             <div class="card shadow-sm h-100">
                 <div class="card-header bg-white d-flex align-items-center gap-2">
@@ -43,19 +43,12 @@
                 <div class="table-responsive">
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead class="table-light">
-                            <tr v-if="isBookmarks">
+                            <tr>
                                 <th style="width: 60px;">Id</th>
                                 <th>Title</th>
                                 <th>URL</th>
                                 <th>Folder</th>
                                 <th>Description</th>
-                            </tr>
-                            <tr v-else>
-                                <th style="width: 60px;">Id</th>
-                                <th>Title</th>
-                                <th>Parent</th>
-                                <th class="text-end">Depth</th>
-                                <th class="text-end">Children</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -63,20 +56,12 @@
                                 v-on:click="select(row)" style="cursor: pointer;"
                                 v-bind:class="{ 'table-active': selected && selected.id === row.id }">
                                 <td>{{ row.id }}</td>
-                                <template v-if="isBookmarks">
-                                    <td class="text-truncate" style="max-width: 260px;">{{ row.title || '—' }}</td>
-                                    <td class="text-truncate text-muted" style="max-width: 260px;">{{ row.url }}</td>
-                                    <td class="text-truncate" style="max-width: 140px;">{{ row.folderTitle || '—' }}</td>
-                                    <td>
-                                        <span class="badge" v-bind:class="descriptionClass(row)">{{ row.descriptionStatus || 'none' }}</span>
-                                    </td>
-                                </template>
-                                <template v-else>
-                                    <td class="text-truncate" style="max-width: 260px;">{{ row.title || '—' }}</td>
-                                    <td class="text-truncate" style="max-width: 200px;">{{ row.parentTitle || '—' }}</td>
-                                    <td class="text-end">{{ row.depth }}</td>
-                                    <td class="text-end">{{ row.childCount }}</td>
-                                </template>
+                                <td class="text-truncate" style="max-width: 260px;">{{ row.title || '—' }}</td>
+                                <td class="text-truncate text-muted" style="max-width: 260px;">{{ row.url }}</td>
+                                <td class="text-truncate" style="max-width: 140px;">{{ row.folderTitle || '—' }}</td>
+                                <td>
+                                    <span class="badge" v-bind:class="descriptionClass(row)">{{ row.descriptionStatus || 'none' }}</span>
+                                </td>
                             </tr>
                             <tr v-if="!loading && rows.length === 0">
                                 <td colspan="5" class="text-center text-muted py-4">Nothing found.</td>
@@ -109,17 +94,17 @@
                             <input class="form-control" v-model="editTitle" />
                         </div>
 
-                        <div class="mb-3" v-if="isBookmarks">
+                        <div class="mb-3">
                             <label class="form-label">URL <span class="text-muted small">(not editable)</span></label>
                             <input class="form-control" v-bind:value="selected.url" readonly />
                         </div>
 
-                        <div class="mb-3" v-if="isBookmarks">
+                        <div class="mb-3">
                             <label class="form-label">Folder</label>
                             <input class="form-control" v-bind:value="selected.folderTitle || '—'" readonly />
                         </div>
 
-                        <div class="mb-3" v-if="isBookmarks">
+                        <div class="mb-3">
                             <label class="form-label">Description</label>
                             <div>
                                 <span class="badge" v-bind:class="descriptionClass(selected)">{{ selected.descriptionStatus || 'none' }}</span>
@@ -128,7 +113,7 @@
                             </div>
                         </div>
 
-                        <div class="mb-3" v-if="isBookmarks">
+                        <div class="mb-3">
                             <label class="form-label">Description JSON</label>
                             <pre class="bg-light border rounded p-2 small mb-0"
                                  style="max-height: 360px; overflow: auto; white-space: pre-wrap;"
@@ -141,35 +126,77 @@
                             <p class="text-muted mb-0" v-else>No description stored for this link yet.</p>
                         </div>
 
-                        <div class="mb-3" v-if="isFolders">
-                            <label class="form-label">Parent</label>
-                            <input class="form-control" v-bind:value="selected.parentTitle || '—'" readonly />
-                        </div>
-
-                        <div class="row g-2 mb-3" v-if="isFolders">
-                            <div class="col">
-                                <label class="form-label">Depth</label>
-                                <input class="form-control" v-bind:value="selected.depth" readonly />
-                            </div>
-                            <div class="col">
-                                <label class="form-label">Children</label>
-                                <input class="form-control" v-bind:value="selected.childCount" readonly />
-                            </div>
-                        </div>
-
                         <div class="alert alert-success py-2" v-if="message">{{ message }}</div>
 
                         <div class="d-flex gap-2">
                             <button class="btn btn-primary" v-on:click="save" v-bind:disabled="saving">
                                 {{ saving ? 'Saving…' : 'Save' }}
                             </button>
-                            <button class="btn btn-outline-danger" v-on:click="askDeleteSelected" v-bind:disabled="saving">
+                            <button class="btn btn-outline-danger" v-on:click="askDeleteBookmark" v-bind:disabled="saving">
                                 Delete
                             </button>
                         </div>
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm" v-if="isFolders">
+        <div class="card-header bg-white d-flex align-items-center justify-content-between">
+            <span>Folders</span>
+            <span class="text-muted small">Children are loaded when a folder is expanded.</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 folder-tree">
+                <thead class="table-light">
+                    <tr>
+                        <th>Folder</th>
+                        <th class="text-end" style="width: 90px;">Folders</th>
+                        <th class="text-end" style="width: 90px;">Links</th>
+                        <th style="width: 210px;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="row in folderRows" v-bind:key="row.id">
+                        <td>
+                            <div class="folder-name" v-bind:style="{ paddingLeft: (row.level * 1.4) + 'rem' }">
+                                <button type="button" class="folder-toggle" v-if="row.folderCount > 0"
+                                        v-on:click="toggleFolder(row)" v-bind:aria-expanded="row.expanded ? 'true' : 'false'">
+                                    <span class="spinner-border spinner-border-sm" v-if="row.loading"></span>
+                                    <span class="folder-chevron" v-bind:class="{ open: row.expanded }" v-else>▸</span>
+                                </button>
+                                <span class="folder-toggle" v-else></span>
+                                <span class="text-truncate folder-label"
+                                      v-bind:class="{ 'folder-label-action': row.folderCount > 0 }"
+                                      v-bind:role="row.folderCount > 0 ? 'button' : null"
+                                      v-bind:tabindex="row.folderCount > 0 ? 0 : null"
+                                      v-on:click="row.folderCount > 0 ? toggleFolder(row) : null"
+                                      v-on:keydown.enter="row.folderCount > 0 ? toggleFolder(row) : null"
+                                      v-on:keydown.space.prevent="row.folderCount > 0 ? toggleFolder(row) : null">{{ rowLabel(row) }}</span>
+                            </div>
+                        </td>
+                        <td class="text-end text-muted">{{ row.folderCount }}</td>
+                        <td class="text-end text-muted">{{ row.bookmarkCount }}</td>
+                        <td class="text-end">
+                            <div class="d-flex justify-content-end gap-2">
+                                <a class="btn btn-sm btn-outline-secondary"
+                                   v-if="row.bookmarkCount > 0"
+                                   v-bind:href="linksUrl(row)">Links ({{ row.bookmarkCount }})</a>
+                                <button class="btn btn-sm btn-outline-danger"
+                                        v-on:click="askDeleteFolder(row)">Delete</button>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr v-if="folderLoading">
+                        <td colspan="4" class="text-center text-muted py-4">Loading…</td>
+                    </tr>
+                    <tr v-if="!folderLoading && folderRows.length === 0">
+                        <td colspan="4" class="text-center text-muted py-4">No folders in this import.</td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
     </div>
 

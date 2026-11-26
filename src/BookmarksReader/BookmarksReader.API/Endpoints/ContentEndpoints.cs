@@ -14,9 +14,10 @@ public static class ContentEndpoints
             int? page,
             int? pageSize,
             string? search,
+            long? folderId,
             LibraryService library) =>
         {
-            var result = library.GetBookmarks(code, page ?? 1, pageSize ?? 50, search);
+            var result = library.GetBookmarks(code, page ?? 1, pageSize ?? 50, search, folderId);
             return result is null
                 ? Results.NotFound(new { error = $"There is no import with code \"{code}\"." })
                 : Results.Ok(result);
@@ -37,6 +38,17 @@ public static class ContentEndpoints
             return library.UpdateBookmarkTitle(id, request.Title.Trim())
                 ? Results.NoContent()
                 : Results.NotFound(new { error = $"There is no bookmark {id}." });
+        });
+
+        app.MapGet("/api/imports/{code}/folders/children", (
+            string code,
+            long? parentId,
+            LibraryService library) =>
+        {
+            var result = library.GetFolderChildren(code, parentId);
+            return result is null
+                ? Results.NotFound(new { error = $"There is no import with code \"{code}\"." })
+                : Results.Ok(result);
         });
 
         app.MapGet("/api/imports/{code}/folders", (

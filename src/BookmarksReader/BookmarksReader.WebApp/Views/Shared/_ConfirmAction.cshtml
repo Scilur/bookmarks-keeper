@@ -1,0 +1,23 @@
+<div class="modal fade show d-block" tabindex="-1" role="dialog" style="background: rgba(0, 0, 0, 0.5);" v-if="confirm && confirm.visible">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">{{ confirm.title }}</h5>
+                <button type="button" class="btn-close" aria-label="Close"
+                        v-on:click="cancelConfirm" v-bind:disabled="confirm.busy"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0">{{ confirm.message }}</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary"
+                        v-on:click="cancelConfirm" v-bind:disabled="confirm.busy">Cancel</button>
+                <button type="button" class="btn"
+                        v-bind:class="'btn-' + (confirm.variant || 'danger')"
+                        v-on:click="runConfirm" v-bind:disabled="confirm.busy">
+                    {{ confirm.busy ? 'Working…' : confirm.label }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

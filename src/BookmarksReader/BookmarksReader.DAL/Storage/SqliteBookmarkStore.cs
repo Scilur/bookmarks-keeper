@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -29,7 +29,7 @@ namespace BookmarksReader.DAL.Storage;
 public sealed partial class SqliteBookmarkStore : IBookmarkStore
 {
     /// <summary>Schema version; written to <c>PRAGMA user_version</c>.</summary>
-    public const int SchemaVersion = 4;
+    public const int SchemaVersion = 6;
 
     private const string ChildrenPropertyName = "children";
     private const string RootsPropertyName = "roots";
@@ -94,6 +94,24 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             received_at       TEXT    NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS job_runs (
+            id                INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_type          TEXT    NOT NULL,
+            mode              TEXT,
+            document_id       INTEGER,
+            document_code     TEXT,
+            status            TEXT    NOT NULL,
+            started_at        TEXT    NOT NULL,
+            finished_at       TEXT,
+            processed_count   INTEGER NOT NULL DEFAULT 0,
+            failed_count      INTEGER NOT NULL DEFAULT 0,
+            unsupported_count INTEGER NOT NULL DEFAULT 0,
+            created_count     INTEGER NOT NULL DEFAULT 0,
+            reused_count      INTEGER NOT NULL DEFAULT 0,
+            error             TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_job_runs_started ON job_runs (started_at DESC);
         CREATE TABLE IF NOT EXISTS bookmarks (
             id               INTEGER PRIMARY KEY AUTOINCREMENT,
             document_id      INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
@@ -235,6 +253,12 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             if (!HasColumn(connection, "documents", "code"))
             {
                 Execute(connection, "ALTER TABLE documents ADD COLUMN code TEXT;");
+            }
+
+            // Databases created before schema version 6 have no job mode yet.
+            if (!HasColumn(connection, "job_runs", "mode"))
+            {
+                Execute(connection, "ALTER TABLE job_runs ADD COLUMN mode TEXT;");
             }
 
             // Databases created before schema version 3 have no description link yet.
@@ -599,7 +623,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
     /// Links bookmarks that have no description to already processed descriptions with the same URL,
     /// then creates one pending description per remaining URL. Returns the number of created rows.
     /// </summary>
-    public int CreateDescriptionsForUnlinkedBookmarks()
+    public int CreateDescriptionsForUnlinkedBookmarks(long? documentId = null)
     {
         Initialize();
         using var connection = OpenConnection();
@@ -613,22 +637,29 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                 SET description_id = (
                     SELECT d.id
                     FROM descriptions d
-                    WHERE d.url = bookmarks.url AND d.status = $processed
+                    WHERE d.url = bookmarks.url
+                      AND d.status = $processed
+                      AND IFNULL(d.is_success, 0) = 1
                     ORDER BY d.id
                     LIMIT 1)
                 WHERE description_id IS NULL
                   AND url IS NOT NULL
                   AND url <> ''
+                  AND ($document IS NULL OR document_id = $document)
                   AND EXISTS (
                       SELECT 1
                       FROM descriptions d
-                      WHERE d.url = bookmarks.url AND d.status = $processed);
+                      WHERE d.url = bookmarks.url
+                        AND d.status = $processed
+                        AND IFNULL(d.is_success, 0) = 1);
                 """;
             linkCommand.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+            linkCommand.Parameters.AddWithValue("$document", (object?)documentId ?? DBNull.Value);
             linkCommand.ExecuteNonQuery();
         }
 
         int created;
+
         using (var insertCommand = connection.CreateCommand())
         {
             insertCommand.Transaction = transaction;
@@ -639,10 +670,12 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                 WHERE b.description_id IS NULL
                   AND b.url IS NOT NULL
                   AND b.url <> ''
+                  AND ($document IS NULL OR b.document_id = $document)
                   AND NOT EXISTS (SELECT 1 FROM descriptions d WHERE d.url = b.url);
                 """;
             insertCommand.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
             insertCommand.Parameters.AddWithValue("$createdAt", FormatTimestamp(DateTimeOffset.UtcNow));
+            insertCommand.Parameters.AddWithValue("$document", (object?)documentId ?? DBNull.Value);
             created = insertCommand.ExecuteNonQuery();
         }
 
@@ -651,7 +684,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
     }
 
     /// <summary>Returns the next pending description by identifier, or <see langword="null"/> when none is left.</summary>
-    public DescriptionWorkItem? GetNextPendingDescription()
+    public DescriptionWorkItem? GetNextPendingDescription(long? documentId = null)
     {
         Initialize();
         using var connection = OpenConnection();
@@ -660,10 +693,15 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             SELECT id, url
             FROM descriptions
             WHERE status = $pending
+              AND ($document IS NULL OR EXISTS (
+                  SELECT 1
+                  FROM bookmarks b
+                  WHERE b.document_id = $document AND b.url = descriptions.url))
             ORDER BY id
             LIMIT 1;
             """;
         command.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+        command.Parameters.AddWithValue("$document", (object?)documentId ?? DBNull.Value);
 
         using var reader = command.ExecuteReader();
         return reader.Read()
@@ -671,6 +709,27 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             : null;
     }
 
+
+    /// <summary>Number of pending descriptions that belong to the import (or to all imports).</summary>
+    public int CountPendingDescriptions(long? documentId)
+    {
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*)
+            FROM descriptions
+            WHERE status = $pending
+              AND ($document IS NULL OR EXISTS (
+                  SELECT 1 FROM bookmarks b
+                  WHERE b.document_id = $document AND b.url = descriptions.url));
+            """;
+        command.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+        command.Parameters.AddWithValue("$document", (object?)documentId ?? DBNull.Value);
+
+        return Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+    }
     /// <summary>Marks a pending description as being processed right now.</summary>
     /// <returns><see langword="true"/> when the status was actually changed.</returns>
     public bool MarkDescriptionInProcess(long descriptionId)
@@ -689,6 +748,142 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         return command.ExecuteNonQuery() > 0;
     }
 
+    /// <summary>
+    /// Moves one <c>InProcess</c> description back to <c>NotProcessed</c>, so an interrupted run
+    /// does not leave the row unusable for the next run.
+    /// </summary>
+    public bool ReturnDescriptionToPending(long descriptionId)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE descriptions
+            SET status = $pending
+            WHERE id = $id AND status = $inProcess;
+            """;
+        command.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+        command.Parameters.AddWithValue("$inProcess", DescriptionStatus.InProcess);
+        command.Parameters.AddWithValue("$id", descriptionId);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    /// <summary>
+    /// Moves the descriptions of one import back to <c>NotProcessed</c> and unlinks them from the
+    /// bookmarks, so a restart collects them again. With <paramref name="onlyFailed"/> only rows
+    /// stored with <c>is_success = 0</c> are reset; successful results are kept.
+    /// </summary>
+    /// <returns>The number of descriptions returned to the queue.</returns>
+    public int ResetDescriptionsForDocument(long documentId, bool onlyFailed)
+    {
+        Initialize();
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        const string filter = """
+            FROM descriptions d
+            WHERE d.status = $processed
+              AND ($onlyFailed = 0 OR IFNULL(d.is_success, 0) = 0)
+              AND EXISTS (
+                  SELECT 1 FROM bookmarks b
+                  WHERE b.document_id = $document AND b.url = d.url)
+            """;
+
+        int affected;
+        using (var resetCommand = connection.CreateCommand())
+        {
+            resetCommand.Transaction = transaction;
+            resetCommand.CommandText = $"""
+                UPDATE descriptions
+                SET status = $pending,
+                    result_json = NULL,
+                    is_success = NULL,
+                    errors_json = NULL,
+                    processed_at = NULL
+                WHERE id IN (SELECT d.id {filter});
+                """;
+            resetCommand.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+            resetCommand.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+            resetCommand.Parameters.AddWithValue("$onlyFailed", onlyFailed ? 1 : 0);
+            resetCommand.Parameters.AddWithValue("$document", documentId);
+            affected = resetCommand.ExecuteNonQuery();
+        }
+
+        using (var unlinkCommand = connection.CreateCommand())
+        {
+            unlinkCommand.Transaction = transaction;
+            unlinkCommand.CommandText = $"""
+                UPDATE bookmarks
+                SET description_id = NULL
+                WHERE document_id = $document
+                  AND description_id IN (SELECT d.id {filter});
+                """;
+            unlinkCommand.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+            unlinkCommand.Parameters.AddWithValue("$onlyFailed", onlyFailed ? 1 : 0);
+            unlinkCommand.Parameters.AddWithValue("$document", documentId);
+            unlinkCommand.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return affected;
+    }
+
+    /// <summary>
+    /// Number of records a collection run would actually handle: queued descriptions plus links that
+    /// have no description yet. Zero means a run would finish immediately without any result.
+    /// </summary>
+    public int CountPendingWork(long? documentId)
+    {
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                (SELECT COUNT(*)
+                 FROM descriptions d
+                 WHERE d.status = $pending
+                   AND ($document IS NULL OR EXISTS (
+                       SELECT 1 FROM bookmarks b
+                       WHERE b.document_id = $document AND b.url = d.url)))
+              + (SELECT COUNT(*)
+                 FROM (
+                     SELECT DISTINCT b.url
+                     FROM bookmarks b
+                     WHERE b.description_id IS NULL
+                       AND b.url IS NOT NULL
+                       AND b.url <> ''
+                       AND ($document IS NULL OR b.document_id = $document)
+                       AND NOT EXISTS (SELECT 1 FROM descriptions d WHERE d.url = b.url)));
+            """;
+        command.Parameters.AddWithValue("$pending", DescriptionStatus.NotProcessed);
+        command.Parameters.AddWithValue("$document", (object?)documentId ?? DBNull.Value);
+
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Number of descriptions stored as failed for the import (or for all imports).</summary>
+    public int CountFailedDescriptions(long? documentId)
+    {
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*)
+            FROM descriptions d
+            WHERE d.status = $processed
+              AND IFNULL(d.is_success, 0) = 0
+              AND ($document IS NULL OR EXISTS (
+                  SELECT 1 FROM bookmarks b
+                  WHERE b.document_id = $document AND b.url = d.url));
+            """;
+        command.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+        command.Parameters.AddWithValue("$document", (object?)documentId ?? DBNull.Value);
+
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Finds a processed description with the same URL, ignoring the row being processed.</summary>
     public long? FindProcessedDescriptionId(string url, long excludeDescriptionId)
     {
@@ -698,7 +893,10 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         command.CommandText = """
             SELECT id
             FROM descriptions
-            WHERE url = $url AND status = $processed AND id <> $exclude
+            WHERE url = $url
+              AND status = $processed
+              AND IFNULL(is_success, 0) = 1
+              AND id <> $exclude
             ORDER BY id
             LIMIT 1;
             """;

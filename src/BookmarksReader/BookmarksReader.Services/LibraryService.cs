@@ -24,10 +24,22 @@ public sealed class LibraryService
     }
 
     /// <summary>Page of bookmarks of an import, or <see langword="null"/> when the code is unknown.</summary>
-    public PagedResult<BookmarkRow>? GetBookmarks(string code, int page, int pageSize, string? search)
+    public PagedResult<BookmarkRow>? GetBookmarks(
+        string code,
+        int page,
+        int pageSize,
+        string? search,
+        long? folderId = null)
     {
         var document = GetImport(code);
-        return document is null ? null : _store.GetBookmarks(document.Id, page, pageSize, search);
+        return document is null ? null : _store.GetBookmarks(document.Id, page, pageSize, search, folderId);
+    }
+
+    /// <summary>Direct children of a folder, or the roots when <paramref name="parentId"/> is null.</summary>
+    public IReadOnlyList<FolderChildRow>? GetFolderChildren(string code, long? parentId)
+    {
+        var document = GetImport(code);
+        return document is null ? null : _store.GetFolderChildren(document.Id, parentId);
     }
 
     /// <summary>One bookmark by its identifier.</summary>

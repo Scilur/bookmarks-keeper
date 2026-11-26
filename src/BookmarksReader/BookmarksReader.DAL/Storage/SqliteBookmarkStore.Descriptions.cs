@@ -29,7 +29,7 @@ public sealed partial class SqliteBookmarkStore
             countCommand.CommandText = """
                 SELECT COUNT(*)
                 FROM descriptions d
-                WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.description_id = d.id AND b.document_id = $document)
+                WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.document_id = $document AND b.url = d.url)
                   AND ($status IS NULL OR d.status = $status)
                   AND ($search IS NULL OR d.url LIKE $search);
                 """;
@@ -42,11 +42,11 @@ public sealed partial class SqliteBookmarkStore
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT d.id, d.url, d.status, d.is_success, d.processed_at,
-                   (SELECT COUNT(*) FROM bookmarks b WHERE b.description_id = d.id) AS bookmark_count,
+                   (SELECT COUNT(*) FROM bookmarks b WHERE b.document_id = $document AND b.url = d.url) AS bookmark_count,
                    d.result_json IS NOT NULL AS has_result,
                    d.errors_json IS NOT NULL AS has_errors
             FROM descriptions d
-            WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.description_id = d.id AND b.document_id = $document)
+            WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.document_id = $document AND b.url = d.url)
               AND ($status IS NULL OR d.status = $status)
               AND ($search IS NULL OR d.url LIKE $search)
             ORDER BY d.id DESC

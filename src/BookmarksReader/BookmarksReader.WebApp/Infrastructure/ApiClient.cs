@@ -27,6 +27,13 @@ public sealed class ApiClient
     public Task<ApiResult> SendJsonAsync(HttpMethod method, string path, string? json, CancellationToken cancellationToken = default) =>
         SendAsync(method, path, json, cancellationToken);
 
+    /// <summary>
+    /// Opens a streaming response and returns it as soon as the headers arrive, so a long-lived
+    /// feed is not buffered by the client.
+    /// </summary>
+    public Task<HttpResponseMessage> OpenStreamAsync(string path, CancellationToken cancellationToken = default) =>
+        _httpClient.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
     public async Task<ApiResult> UploadAsync(string path, IFormFile file, string code, CancellationToken cancellationToken = default)
     {
         using var content = new MultipartFormDataContent();

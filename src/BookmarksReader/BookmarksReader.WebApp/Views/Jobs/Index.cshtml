@@ -3,47 +3,183 @@
 }
 
 <div id="app" v-cloak>
-    <h1 class="h3 mb-3">Background jobs</h1>
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h1 class="h3 mb-0">Background jobs</h1>
+        <span class="badge" v-bind:class="connected ? 'bg-success' : 'bg-secondary'">
+            {{ connected ? 'live' : 'reconnecting' }}
+        </span>
+    </div>
 
     <div class="alert alert-danger" v-if="error">{{ error }}</div>
 
-    <div class="card shadow-sm">
-        <div class="card-header bg-white d-flex align-items-center justify-content-between">
-            <span>Description collection</span>
-            <span class="badge" v-bind:class="stateClass">{{ status ? status.state : '…' }}</span>
-        </div>
+    <div class="card shadow-sm mb-3">
         <div class="card-body">
-            <div class="row g-3 mb-3">
-                <div class="col-12 col-md-3">
-                    <div class="text-muted small">Started</div>
-                    <div>{{ format(status && status.startedAt) }}</div>
+            <div class="jobs-toolbar">
+                <div class="jobs-field">
+                    <label class="form-label" for="job-type">Job</label>
+                    <select id="job-type" class="form-select" v-model="selectedType" v-bind:disabled="busy">
+                        <option v-for="type in jobTypes" v-bind:value="type.id">{{ type.name }}</option>
+                    </select>
                 </div>
-                <div class="col-12 col-md-3">
-                    <div class="text-muted small">Finished</div>
-                    <div>{{ format(status && status.finishedAt) }}</div>
+                <div class="jobs-field">
+                    <label class="form-label" for="job-import">Scope</label>
+                    <select id="job-import" class="form-select" v-model="selectedCode" v-bind:disabled="busy">
+                        <option value="">All imports</option>
+                        <option v-for="item in imports" v-bind:value="item.code">{{ item.code }}</option>
+                    </select>
                 </div>
-                <div class="col-12 col-md-6" v-if="status && status.lastResult">
-                    <div class="text-muted small">Last run</div>
-                    <div>
-                        created {{ status.lastResult.created.toLocaleString() }},
-                        processed {{ status.lastResult.processed.toLocaleString() }},
-                        failed {{ status.lastResult.failed.toLocaleString() }},
-                        unsupported {{ status.lastResult.unsupported.toLocaleString() }}
+                <div class="jobs-actions">
+                    <label class="form-label invisible d-none d-lg-block" aria-hidden="true">&nbsp;</label>
+                    <div class="jobs-buttons">
+                        <button class="btn btn-success" v-on:click="start('pending')"
+                                v-bind:disabled="busy || !selectedType || !canStart">
+                            Start
+                        </button>
+                        <button class="btn btn-outline-primary" v-on:click="askRestart('all')"
+                                v-bind:disabled="busy || !selectedCode || activeForType">
+                            Reprocess all
+                        </button>
+                        <button class="btn btn-outline-warning" v-on:click="askRestart('failed')"
+                                v-bind:disabled="busy || !selectedCode || activeForType || failedCount === 0">
+                            Retry failed ({{ failedCount.toLocaleString() }})
+                        </button>
                     </div>
                 </div>
             </div>
 
-            <div class="alert alert-danger py-2" v-if="status && status.lastError">{{ status.lastError }}</div>
-
-            <div class="d-flex gap-2">
-                <button class="btn btn-success" v-on:click="start" v-bind:disabled="busy || !canStart">Start</button>
-                <button class="btn btn-outline-danger" v-on:click="stop" v-bind:disabled="busy || !canStop">Stop</button>
-                <span class="text-muted small align-self-center">Status refreshes every 2 seconds.</span>
+            <div class="form-text jobs-toolbar-meta">
+                <span v-if="selectedType">{{ pendingCount.toLocaleString() }} record(s) to process.</span>
+                Start processes new records only; a restart needs a concrete import.
             </div>
+
+            <div class="alert alert-secondary py-2 mt-3 mb-0" v-if="selectedType && pendingCount === 0">
+                Nothing new for this scope: every record already has a result.
+                Use <strong>Reprocess all</strong> or <strong>Retry failed</strong> to process it again.
+            </div>
+
+            <div class="form-text mt-2" v-if="selectedTypeInfo">{{ selectedTypeInfo.description }}</div>
         </div>
     </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white d-flex align-items-center justify-content-between">
+            <span>Active jobs <span class="badge bg-secondary">{{ activeJobs.length }}</span></span>
+            <button class="btn btn-sm btn-outline-danger" v-on:click="askStopAll"
+                    v-bind:disabled="busy || activeJobs.length === 0">
+                Stop all
+            </button>
+        </div>
+
+        <div class="table-responsive" v-if="activeJobs.length">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Job</th>
+                        <th>Scope</th>
+                        <th>Mode</th>
+                        <th>Status</th>
+                        <th style="width: 34%;">Progress</th>
+                        <th>Elapsed</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="job in activeJobs" v-bind:key="job.runId">
+                        <td>{{ jobTypeName(job.jobType) }}</td>
+                        <td>{{ job.documentCode || 'All imports' }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ modeName(job.mode) }}</span></td>
+                        <td><span class="badge" v-bind:class="statusClass(job.status)">{{ job.status }}</span></td>
+                        <td>
+                            <div class="progress" style="height: 20px;">
+                                <div class="progress-bar" role="progressbar"
+                                     v-bind:class="{ 'progress-bar-striped progress-bar-animated': job.status === 'Running' }"
+                                     v-bind:style="{ width: percent(job) + '%' }"
+                                     v-bind:aria-valuenow="percent(job)" aria-valuemin="0" aria-valuemax="100">
+                                    {{ percent(job) }}%
+                                </div>
+                            </div>
+                            <div class="small text-muted mt-1">
+                                {{ job.completed.toLocaleString() }} / {{ job.total.toLocaleString() }} handled
+                                · processed {{ job.processed.toLocaleString() }}
+                                · failed {{ job.failed.toLocaleString() }}
+                                <span v-if="job.unsupported">· no processor {{ job.unsupported.toLocaleString() }}</span>
+                            </div>
+                        </td>
+                        <td class="small">
+                            {{ elapsed(job) }}
+                            <div class="text-muted" v-if="job.completed > 0">{{ speed(job) }}</div>
+                        </td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-danger"
+                                    v-on:click="stop(job)" v-bind:disabled="busy || job.status !== 'Running'">
+                                {{ job.status === 'Running' ? 'Stop' : 'Stopping…' }}
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card-body text-muted" v-else>No jobs are running.</div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white d-flex align-items-center justify-content-between">
+            <span>History <span class="badge bg-secondary">{{ history.length }}</span></span>
+            <button class="btn btn-sm btn-outline-danger" v-on:click="askClearHistory"
+                    v-bind:disabled="busy || history.length === 0">
+                Clear history
+            </button>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Job</th>
+                        <th>Scope</th>
+                        <th>Mode</th>
+                        <th>Status</th>
+                        <th>Started</th>
+                        <th>Finished</th>
+                        <th>Duration</th>
+                        <th class="text-end" title="Descriptions handled in this run">Processed</th>
+                        <th class="text-end" title="Handled records without a successful result">Failed</th>
+                        <th class="text-end" title="Descriptions queued at the start of the run">Created</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="run in history" v-bind:key="run.id">
+                        <td>{{ jobTypeName(run.jobType) }}</td>
+                        <td>{{ run.documentCode || 'All imports' }}</td>
+                        <td class="small text-muted">{{ run.mode ? modeName(run.mode) : '—' }}</td>
+                        <td><span class="badge" v-bind:class="statusClass(run.status)">{{ run.status }}</span></td>
+                        <td class="small">{{ format(run.startedAt) }}</td>
+                        <td class="small">{{ format(run.finishedAt) }}</td>
+                        <td class="small">{{ duration(run) }}</td>
+                        <td class="text-end">{{ run.processedCount.toLocaleString() }}</td>
+                        <td class="text-end">{{ run.failedCount.toLocaleString() }}</td>
+                        <td class="text-end">{{ run.createdCount.toLocaleString() }}</td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-danger" v-on:click="askDeleteRun(run)"
+                                    v-bind:disabled="busy || run.status === 'Running'" title="Delete this run">
+                                ×
+                            </button>
+                        </td>
+                    </tr>
+                    <tr v-if="history.length === 0">
+                        <td colspan="11" class="text-center text-muted py-4">No runs yet.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("_ConfirmAction")
 </div>
 
 @section Scripts {
+    <script src="~/vendor/signalr.min.js" asp-append-version="true"></script>
     <script src="~/js/jobs.js" asp-append-version="true"></script>
 }

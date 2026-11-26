@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BookmarksReader.Services.Descriptions;
@@ -53,14 +54,34 @@ if (string.IsNullOrWhiteSpace(youTubeApiKey))
     youTubeApiKey = builder.Configuration["YouTube:ApiKey"];
 }
 
+// Every call to the YouTube API is followed by a random pause; both bounds are configurable.
+var youTubeMinDelay = ReadDelaySeconds(
+    builder.Configuration["YouTube:DelayMinSeconds"],
+    "YOUTUBE_DELAY_MIN_SECONDS",
+    YoutubeVideoProcessor.DefaultMinDelay);
+var youTubeMaxDelay = ReadDelaySeconds(
+    builder.Configuration["YouTube:DelayMaxSeconds"],
+    "YOUTUBE_DELAY_MAX_SECONDS",
+    YoutubeVideoProcessor.DefaultMaxDelay);
+
 builder.Services.AddSingleton<ILinkProcessorFactory>(_ =>
-    new LinkProcessorFactory(new ILinkProcessor[] { new YoutubeVideoProcessor(youTubeApiKey) }));
+    new LinkProcessorFactory(new ILinkProcessor[]
+    {
+        new YoutubeVideoProcessor(youTubeApiKey, httpClient: null, youTubeMinDelay, youTubeMaxDelay),
+    }));
 builder.Services.AddSingleton<DescriptionCollector>();
-builder.Services.AddSingleton<DescriptionJobService>();
+builder.Services.AddSingleton<JobEventBus>();
+builder.Services.AddSingleton<JobManager>();
 
 var app = builder.Build();
 
+app.Services.GetRequiredService<JobManager>().RecoverInterruptedRuns();
+
 app.Logger.LogInformation("YouTube API key configured: {Configured}", !string.IsNullOrWhiteSpace(youTubeApiKey));
+app.Logger.LogInformation(
+    "YouTube request delay: {Min}-{Max} seconds",
+    youTubeMinDelay.TotalSeconds,
+    youTubeMaxDelay.TotalSeconds);
 
 if (generatedToken)
 {
@@ -213,6 +234,21 @@ app.MapContentEndpoints();
 app.MapJobEndpoints();
 
 app.Run();
+
+// Reads a delay bound in seconds from the configuration or the environment;
+// a missing or invalid value falls back to the default.
+static TimeSpan ReadDelaySeconds(string? configured, string environmentVariable, TimeSpan fallback)
+{
+    var raw = Environment.GetEnvironmentVariable(environmentVariable);
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        raw = configured;
+    }
+
+    return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds >= 0
+        ? TimeSpan.FromSeconds(seconds)
+        : fallback;
+}
 
 static JsonElement? ParseSegments(string? json)
 {

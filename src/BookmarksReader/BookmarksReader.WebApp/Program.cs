@@ -1,3 +1,4 @@
+using BookmarksReader.WebApp.Hubs;
 using BookmarksReader.WebApp.Infrastructure;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -6,6 +7,8 @@ using Microsoft.AspNetCore.Authorization;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
+builder.Services.AddSignalR();
+builder.Services.AddHostedService<JobUpdatesRelay>();
 builder.Services.Configure<AntiforgeryOptions>(options => options.HeaderName = "RequestVerificationToken");
 
 builder.Services
@@ -47,5 +50,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllerRoute(name: "default", pattern: "{controller=Imports}/{action=Index}/{id?}");
+app.MapHub<JobsHub>("/hubs/jobs");
 
 app.Run();

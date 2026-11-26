@@ -30,6 +30,12 @@ public sealed class GatewayController : Controller
             $"api/imports/{Uri.EscapeDataString(code)}/bookmarks{Request.QueryString}",
             cancellationToken));
 
+    [HttpGet("imports/{code}/folders/children")]
+    public async Task<IActionResult> GetFolderChildren(string code, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync(
+            $"api/imports/{Uri.EscapeDataString(code)}/folders/children{Request.QueryString}",
+            cancellationToken));
+
     [HttpGet("imports/{code}/folders")]
     public async Task<IActionResult> GetFolders(string code, CancellationToken cancellationToken) =>
         Proxy(await _apiClient.GetAsync(
@@ -98,17 +104,40 @@ public sealed class GatewayController : Controller
         return Proxy(await _apiClient.UploadAsync("api/imports/upload", file, code, cancellationToken));
     }
 
+    [HttpGet("jobs/types")]
+    public async Task<IActionResult> GetJobTypes(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync("api/jobs/types", cancellationToken));
+
     [HttpGet("jobs")]
     public async Task<IActionResult> GetJobs(CancellationToken cancellationToken) =>
         Proxy(await _apiClient.GetAsync("api/jobs", cancellationToken));
 
-    [HttpPost("jobs/descriptions/start")]
-    public async Task<IActionResult> StartDescriptionJob(CancellationToken cancellationToken) =>
-        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Post, "api/jobs/descriptions/start", json: null, cancellationToken));
+    [HttpGet("jobs/work")]
+    public async Task<IActionResult> GetJobWork(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync("api/jobs/work", cancellationToken));
 
-    [HttpPost("jobs/descriptions/stop")]
-    public async Task<IActionResult> StopDescriptionJob(CancellationToken cancellationToken) =>
-        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Post, "api/jobs/descriptions/stop", json: null, cancellationToken));
+    [HttpGet("jobs/history")]
+    public async Task<IActionResult> GetJobHistory(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync($"api/jobs/history{Request.QueryString}", cancellationToken));
+
+    [HttpPost("jobs")]
+    public async Task<IActionResult> StartJob(CancellationToken cancellationToken)
+    {
+        var body = await ReadBodyAsync(cancellationToken);
+        return Proxy(await _apiClient.SendJsonAsync(HttpMethod.Post, "api/jobs", body, cancellationToken));
+    }
+
+    [HttpPost("jobs/{runId:long}/stop")]
+    public async Task<IActionResult> StopJob(long runId, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Post, $"api/jobs/{runId}/stop", json: null, cancellationToken));
+
+    [HttpDelete("jobs/history")]
+    public async Task<IActionResult> ClearJobHistory(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Delete, "api/jobs/history", json: null, cancellationToken));
+
+    [HttpDelete("jobs/history/{runId:long}")]
+    public async Task<IActionResult> DeleteJobRun(long runId, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.SendJsonAsync(HttpMethod.Delete, $"api/jobs/history/{runId}", json: null, cancellationToken));
 
     private async Task<string?> ReadBodyAsync(CancellationToken cancellationToken)
     {

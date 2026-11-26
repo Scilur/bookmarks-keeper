@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -11,12 +11,20 @@ namespace BookmarksReader.Services.Descriptions.Youtube;
 /// The processor is selected by <see cref="CanProcess"/> for links that contain a single video id;
 /// <see cref="Process"/> calls <c>videos.list</c> with the <c>snippet</c>, <c>contentDetails</c> and
 /// <c>statistics</c> parts and serializes everything it receives together with the extracted fields.
+/// Every call to the API is followed by a random pause between <c>1</c> and <c>5</c> seconds, so a
+/// long run cannot flood the quota; the pause is skipped only when the run is being stopped.
 /// The API key is read from the <c>YOUTUBE_API_KEY</c> environment variable.
 /// </remarks>
 public sealed class YoutubeVideoProcessor : ILinkProcessor
 {
     /// <summary>Environment variable that holds the YouTube Data API key.</summary>
     public const string ApiKeyEnvironmentVariable = "YOUTUBE_API_KEY";
+
+    /// <summary>Shortest pause after an API request.</summary>
+    public static readonly TimeSpan DefaultMinDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>Longest pause after an API request.</summary>
+    public static readonly TimeSpan DefaultMaxDelay = TimeSpan.FromSeconds(5);
 
     private const string ApiEndpoint = "https://www.googleapis.com/youtube/v3/videos";
     private const string ApiParts = "snippet,contentDetails,statistics";
@@ -30,6 +38,8 @@ public sealed class YoutubeVideoProcessor : ILinkProcessor
 
     private readonly HttpClient _httpClient;
     private readonly string? _apiKey;
+    private readonly TimeSpan _minDelay;
+    private readonly TimeSpan _maxDelay;
 
     /// <summary>Creates the processor with the API key taken from the environment.</summary>
     public YoutubeVideoProcessor()
@@ -37,16 +47,29 @@ public sealed class YoutubeVideoProcessor : ILinkProcessor
     {
     }
 
-    /// <summary>Creates the processor with an explicit API key and an optional HTTP client.</summary>
-    public YoutubeVideoProcessor(string? apiKey, HttpClient? httpClient = null)
+    /// <summary>
+    /// Creates the processor with an explicit API key, an optional HTTP client and optional bounds
+    /// of the random pause that follows every API request (1–5 seconds by default).
+    /// </summary>
+    public YoutubeVideoProcessor(
+        string? apiKey,
+        HttpClient? httpClient = null,
+        TimeSpan? minDelay = null,
+        TimeSpan? maxDelay = null)
     {
         _apiKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey;
         _httpClient = httpClient ?? SharedHttpClient;
+
+        var minimum = minDelay ?? DefaultMinDelay;
+        var maximum = maxDelay ?? DefaultMaxDelay;
+
+        _minDelay = minimum < TimeSpan.Zero ? TimeSpan.Zero : minimum;
+        _maxDelay = maximum < _minDelay ? _minDelay : maximum;
     }
 
     public bool CanProcess(string url) => YoutubeUrlParser.TryGetVideoId(url, out _);
 
-    public LinkProcessingResult Process(string url)
+    public LinkProcessingResult Process(string url, CancellationToken cancellationToken = default)
     {
         if (!YoutubeUrlParser.TryGetVideoId(url, out var videoId))
         {
@@ -63,28 +86,67 @@ public sealed class YoutubeVideoProcessor : ILinkProcessor
                          $"&id={Uri.EscapeDataString(videoId)}" +
                          $"&key={Uri.EscapeDataString(_apiKey)}";
 
-        string payload;
+        LinkProcessingResult? failure = null;
+        var payload = string.Empty;
+
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
             request.Headers.Accept.ParseAdd("application/json");
 
-            using var response = _httpClient.Send(request);
+            using var response = _httpClient.Send(request, cancellationToken);
             payload = ReadBody(response);
 
             if (!response.IsSuccessStatusCode)
             {
-                return LinkProcessingResult.Failed(
+                failure = LinkProcessingResult.Failed(
                     ExtractErrorMessage(payload)
                     ?? $"The YouTube API returned {(int)response.StatusCode} ({response.ReasonPhrase}).");
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The run is stopping: no pause and no result, the collector returns the row to the queue.
+            throw;
+        }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {
-            return LinkProcessingResult.Failed($"The YouTube API request failed: {exception.Message}");
+            failure = LinkProcessingResult.Failed($"The YouTube API request failed: {exception.Message}");
         }
 
-        return BuildResult(videoId, url, payload);
+        // Space out the calls: a failed response still consumes quota, so the pause applies to it too.
+        DelayAfterRequest(cancellationToken);
+
+        return failure ?? BuildResult(videoId, url, payload);
+    }
+
+    /// <summary>
+    /// Waits a random time between the configured bounds. Exists so that a burst of links cannot
+    /// exceed the API rate limit.
+    /// </summary>
+    private void DelayAfterRequest(CancellationToken cancellationToken)
+    {
+        var spread = _maxDelay - _minDelay;
+        var delay = spread <= TimeSpan.Zero
+            ? _minDelay
+            : _minDelay + TimeSpan.FromMilliseconds(Random.Shared.NextDouble() * spread.TotalMilliseconds);
+
+        if (delay <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        if (cancellationToken.CanBeCanceled)
+        {
+            if (cancellationToken.WaitHandle.WaitOne(delay))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return;
+        }
+
+        Thread.Sleep(delay);
     }
 
     private static LinkProcessingResult BuildResult(string videoId, string sourceUrl, string payload)
