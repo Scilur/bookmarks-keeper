@@ -29,7 +29,7 @@ namespace BookmarksReader.DAL.Storage;
 public sealed partial class SqliteBookmarkStore : IBookmarkStore
 {
     /// <summary>Schema version; written to <c>PRAGMA user_version</c>.</summary>
-    public const int SchemaVersion = 6;
+    public const int SchemaVersion = 7;
 
     private const string ChildrenPropertyName = "children";
     private const string RootsPropertyName = "roots";
@@ -46,6 +46,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             root_props_json    TEXT,
             roots_ordinal      INTEGER,
             imported_at        TEXT    NOT NULL,
+            meta_json          TEXT,
             node_count         INTEGER NOT NULL DEFAULT 0,
             folder_count       INTEGER NOT NULL DEFAULT 0,
             bookmark_count     INTEGER NOT NULL DEFAULT 0
@@ -255,6 +256,12 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                 Execute(connection, "ALTER TABLE documents ADD COLUMN code TEXT;");
             }
 
+            // Databases created before schema version 7 keep no metadata of the imported file.
+            if (!HasColumn(connection, "documents", "meta_json"))
+            {
+                Execute(connection, "ALTER TABLE documents ADD COLUMN meta_json TEXT;");
+            }
+
             // Databases created before schema version 6 have no job mode yet.
             if (!HasColumn(connection, "job_runs", "mode"))
             {
@@ -351,7 +358,8 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             source?.Sha256,
             rootKind,
             rootPropsJson,
-            rootsOrdinal);
+            rootsOrdinal,
+            data.Metadata?.Json);
 
         using var folderCommand = CreateFolderInsertCommand(connection, transaction);
         using var bookmarkCommand = CreateBookmarkInsertCommand(connection, transaction);
@@ -414,8 +422,141 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             updateCommand.ExecuteNonQuery();
         }
 
+        ImportDescriptions(connection, transaction, data.Descriptions, documentId);
+
         transaction.Commit();
         return documentId;
+    }
+
+    /// <summary>
+    /// Stores the descriptions that came with the imported file. A description already known for the
+    /// same URL is replaced only when the imported copy was processed later.
+    /// </summary>
+    private static void ImportDescriptions(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        IReadOnlyList<ImportedDescription> descriptions,
+        long documentId)
+    {
+        if (descriptions.Count == 0)
+        {
+            return;
+        }
+
+        using var findCommand = connection.CreateCommand();
+        findCommand.Transaction = transaction;
+        findCommand.CommandText = """
+            SELECT id, processed_at
+            FROM descriptions
+            WHERE url = $url
+            ORDER BY id
+            LIMIT 1;
+            """;
+        var urlParameter = findCommand.Parameters.Add("$url", SqliteType.Text);
+
+        using var insertCommand = connection.CreateCommand();
+        insertCommand.Transaction = transaction;
+        insertCommand.CommandText = """
+            INSERT INTO descriptions (url, status, result_json, is_success, errors_json, created_at, processed_at)
+            VALUES ($url, $status, $result, $success, $errors, $created, $processed);
+            """;
+        insertCommand.Parameters.Add("$url", SqliteType.Text);
+        insertCommand.Parameters.Add("$status", SqliteType.Text);
+        insertCommand.Parameters.Add("$result", SqliteType.Text);
+        insertCommand.Parameters.Add("$success", SqliteType.Integer);
+        insertCommand.Parameters.Add("$errors", SqliteType.Text);
+        insertCommand.Parameters.Add("$created", SqliteType.Text);
+        insertCommand.Parameters.Add("$processed", SqliteType.Text);
+
+        using var updateCommand = connection.CreateCommand();
+        updateCommand.Transaction = transaction;
+        updateCommand.CommandText = """
+            UPDATE descriptions
+            SET status = $status,
+                result_json = $result,
+                is_success = $success,
+                errors_json = $errors,
+                processed_at = $processed
+            WHERE id = $id;
+            """;
+        updateCommand.Parameters.Add("$status", SqliteType.Text);
+        updateCommand.Parameters.Add("$result", SqliteType.Text);
+        updateCommand.Parameters.Add("$success", SqliteType.Integer);
+        updateCommand.Parameters.Add("$errors", SqliteType.Text);
+        updateCommand.Parameters.Add("$processed", SqliteType.Text);
+        updateCommand.Parameters.Add("$id", SqliteType.Integer);
+
+        foreach (var description in descriptions)
+        {
+            urlParameter.Value = description.Url;
+
+            long? existingId = null;
+            DateTimeOffset? existingProcessedAt = null;
+
+            using (var reader = findCommand.ExecuteReader())
+            {
+                if (reader.Read())
+                {
+                    existingId = reader.GetInt64(0);
+                    existingProcessedAt = reader.IsDBNull(1) ? null : ParseTimestamp(reader.GetString(1));
+                }
+            }
+
+            if (existingId is null)
+            {
+                insertCommand.Parameters["$url"].Value = description.Url;
+                insertCommand.Parameters["$status"].Value = description.Status;
+                insertCommand.Parameters["$result"].Value = (object?)description.ResultJson ?? DBNull.Value;
+                insertCommand.Parameters["$success"].Value = description.IsSuccess is { } success
+                    ? (success ? 1 : 0)
+                    : DBNull.Value;
+                insertCommand.Parameters["$errors"].Value = (object?)description.ErrorsJson ?? DBNull.Value;
+                insertCommand.Parameters["$created"].Value = FormatTimestamp(description.CreatedAt ?? DateTimeOffset.UtcNow);
+                insertCommand.Parameters["$processed"].Value = description.ProcessedAt is { } processed
+                    ? FormatTimestamp(processed)
+                    : DBNull.Value;
+                insertCommand.ExecuteNonQuery();
+                continue;
+            }
+
+            // The later copy wins; without a timestamp the stored row is kept.
+            if (description.ProcessedAt is not { } importedProcessedAt ||
+                (existingProcessedAt is { } current && importedProcessedAt <= current))
+            {
+                continue;
+            }
+
+            updateCommand.Parameters["$status"].Value = description.Status;
+            updateCommand.Parameters["$result"].Value = (object?)description.ResultJson ?? DBNull.Value;
+            updateCommand.Parameters["$success"].Value = description.IsSuccess is { } updatedSuccess
+                ? (updatedSuccess ? 1 : 0)
+                : DBNull.Value;
+            updateCommand.Parameters["$errors"].Value = (object?)description.ErrorsJson ?? DBNull.Value;
+            updateCommand.Parameters["$processed"].Value = FormatTimestamp(importedProcessedAt);
+            updateCommand.Parameters["$id"].Value = existingId.Value;
+            updateCommand.ExecuteNonQuery();
+        }
+
+        // Attach the stored descriptions to the bookmarks of this import.
+        using var linkCommand = connection.CreateCommand();
+        linkCommand.Transaction = transaction;
+        linkCommand.CommandText = """
+            UPDATE bookmarks
+            SET description_id = (
+                SELECT d.id
+                FROM descriptions d
+                WHERE d.url = bookmarks.url
+                ORDER BY (d.status = $processed AND IFNULL(d.is_success, 0) = 1) DESC,
+                         IFNULL(d.processed_at, '') DESC,
+                         d.id DESC
+                LIMIT 1)
+            WHERE document_id = $document
+              AND description_id IS NULL
+              AND EXISTS (SELECT 1 FROM descriptions d WHERE d.url = bookmarks.url);
+            """;
+        linkCommand.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+        linkCommand.Parameters.AddWithValue("$document", documentId);
+        linkCommand.ExecuteNonQuery();
     }
 
     /// <summary>Renders the document's JSON into a string.</summary>
@@ -445,6 +586,62 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             SkipValidation = true,
         });
 
+        WritePayload(writer, document, roots, childrenLookup);
+        writer.Flush();
+    }
+
+    /// <summary>
+    /// Writes the document as a self-contained export: the metadata of the import, one entry per
+    /// collected description and the original bookmark payload under <c>data</c>.
+    /// </summary>
+    public void ExportJsonWithDescriptions(long documentId, Stream destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+
+        using var connection = OpenConnection();
+        var document = ReadDocumentRow(connection, documentId)
+            ?? throw new InvalidOperationException($"Document {documentId} was not found in the database.");
+
+        var rows = ReadNodeRows(connection, documentId);
+        var childrenLookup = BuildChildrenLookup(rows);
+        var roots = rows.Where(row => row.ParentId is null).OrderBy(row => row.Position).ToList();
+        var descriptions = ReadExportDescriptions(connection, documentId);
+
+        using var writer = new Utf8JsonWriter(destination, new JsonWriterOptions
+        {
+            Indented = false,
+            SkipValidation = true,
+        });
+
+        writer.WriteStartObject();
+        writer.WriteString("format", "bookmarks-reader");
+        writer.WriteNumber("formatVersion", 1);
+
+        writer.WritePropertyName("meta");
+        WriteMeta(writer, document);
+
+        writer.WritePropertyName("descriptions");
+        writer.WriteStartObject();
+        foreach (var description in descriptions)
+        {
+            writer.WritePropertyName(description.Url);
+            WriteDescription(writer, description);
+        }
+
+        writer.WriteEndObject();
+
+        writer.WritePropertyName("data");
+        WritePayload(writer, document, roots, childrenLookup);
+        writer.WriteEndObject();
+        writer.Flush();
+    }
+
+    private static void WritePayload(
+        Utf8JsonWriter writer,
+        DocumentRow document,
+        List<NodeRow> roots,
+        Dictionary<long, List<NodeRow>> childrenLookup)
+    {
         switch (document.RootKind)
         {
             case RootKinds.Array:
@@ -465,18 +662,132 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                 if (roots.Count != 1)
                 {
                     throw new InvalidDataException(
-                        $"Document {documentId}: expected a single root node, found {roots.Count}.");
+                        $"Document {document.RootKind}: expected a single root node, found {roots.Count}.");
                 }
 
                 WriteNode(writer, roots[0], childrenLookup);
                 break;
 
             default:
-                throw new InvalidDataException(
-                    $"Document {documentId}: unknown root kind \"{document.RootKind}\".");
+                throw new InvalidDataException($"Unknown root kind \"{document.RootKind}\".");
+        }
+    }
+
+    private static void WriteMeta(Utf8JsonWriter writer, DocumentRow document)
+    {
+        writer.WriteStartObject();
+
+        // Fields stored at import time come first; the values that describe the export win.
+        if (!string.IsNullOrWhiteSpace(document.MetaJson))
+        {
+            using var meta = JsonDocument.Parse(document.MetaJson);
+
+            foreach (var property in meta.RootElement.EnumerateObject())
+            {
+                if (MetaOverrides.Contains(property.Name))
+                {
+                    continue;
+                }
+
+                writer.WritePropertyName(property.Name);
+                writer.WriteRawValue(property.Value.GetRawText(), skipInputValidation: true);
+            }
         }
 
-        writer.Flush();
+        if (document.Code is not null)
+        {
+            writer.WriteString("code", document.Code);
+        }
+
+        writer.WriteString("importedAt", FormatTimestamp(document.ImportedAt));
+
+        if (document.SourceName is not null)
+        {
+            writer.WriteString("sourceName", document.SourceName);
+        }
+
+        writer.WriteNumber("nodeCount", document.NodeCount);
+        writer.WriteNumber("folderCount", document.FolderCount);
+        writer.WriteNumber("bookmarkCount", document.BookmarkCount);
+        writer.WriteString("exportedAt", FormatTimestamp(DateTimeOffset.UtcNow));
+        writer.WriteEndObject();
+    }
+
+    private static void WriteDescription(Utf8JsonWriter writer, ExportDescriptionRow description)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("status", description.Status);
+
+        if (description.IsSuccess is { } success)
+        {
+            writer.WriteBoolean("isSuccess", success);
+        }
+
+        if (description.CreatedAt is { } createdAt)
+        {
+            writer.WriteString("createdAt", FormatTimestamp(createdAt));
+        }
+
+        if (description.ProcessedAt is { } processedAt)
+        {
+            writer.WriteString("processedAt", FormatTimestamp(processedAt));
+        }
+
+        if (description.ResultJson is not null)
+        {
+            writer.WritePropertyName("result");
+            writer.WriteRawValue(description.ResultJson, skipInputValidation: true);
+        }
+
+        if (description.ErrorsJson is not null)
+        {
+            writer.WritePropertyName("errors");
+            writer.WriteRawValue(description.ErrorsJson, skipInputValidation: true);
+        }
+
+        writer.WriteEndObject();
+    }
+
+    private static List<ExportDescriptionRow> ReadExportDescriptions(SqliteConnection connection, long documentId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT url, status, is_success, result_json, errors_json, created_at, processed_at
+            FROM (
+                SELECT d.id, d.url, d.status, d.is_success, d.result_json, d.errors_json,
+                       d.created_at, d.processed_at,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY d.url
+                           ORDER BY (d.status = $processed AND IFNULL(d.is_success, 0) = 1) DESC,
+                                    IFNULL(d.processed_at, '') DESC,
+                                    d.id DESC) AS rn
+                FROM descriptions d
+                WHERE d.status = $processed
+                  AND EXISTS (
+                      SELECT 1 FROM bookmarks b
+                      WHERE b.document_id = $document AND b.url = d.url))
+            WHERE rn = 1
+            ORDER BY url;
+            """;
+        command.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+        command.Parameters.AddWithValue("$document", documentId);
+
+        var items = new List<ExportDescriptionRow>();
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            items.Add(new ExportDescriptionRow(
+                Url: reader.GetString(0),
+                Status: reader.GetString(1),
+                IsSuccess: reader.IsDBNull(2) ? null : reader.GetInt64(2) == 1,
+                ResultJson: reader.IsDBNull(3) ? null : reader.GetString(3),
+                ErrorsJson: reader.IsDBNull(4) ? null : reader.GetString(4),
+                CreatedAt: ParseTimestamp(reader.GetString(5)),
+                ProcessedAt: reader.IsDBNull(6) ? null : ParseTimestamp(reader.GetString(6))));
+        }
+
+        return items;
     }
 
     /// <summary>Writes the document's JSON to a file.</summary>
@@ -1216,15 +1527,16 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         string? sha256,
         string rootKind,
         string? rootPropsJson,
-        int? rootsOrdinal)
+        int? rootsOrdinal,
+        string? metaJson)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO documents
-                (code, source_path, source_name, length_bytes, sha256, root_kind, root_props_json, roots_ordinal, imported_at)
+                (code, source_path, source_name, length_bytes, sha256, root_kind, root_props_json, roots_ordinal, meta_json, imported_at)
             VALUES
-                ($code, $path, $name, $length, $sha256, $kind, $rootProps, $rootsOrdinal, $importedAt);
+                ($code, $path, $name, $length, $sha256, $kind, $rootProps, $rootsOrdinal, $meta, $importedAt);
             SELECT last_insert_rowid();
             """;
         command.Parameters.AddWithValue("$code", code);
@@ -1235,6 +1547,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         command.Parameters.AddWithValue("$kind", rootKind);
         command.Parameters.AddWithValue("$rootProps", (object?)rootPropsJson ?? DBNull.Value);
         command.Parameters.AddWithValue("$rootsOrdinal", (object?)rootsOrdinal ?? DBNull.Value);
+        command.Parameters.AddWithValue("$meta", (object?)metaJson ?? DBNull.Value);
         command.Parameters.AddWithValue("$importedAt", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
 
         return (long)command.ExecuteScalar()!;
@@ -1416,7 +1729,9 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT root_kind, root_props_json, roots_ordinal
+            SELECT root_kind, root_props_json, roots_ordinal,
+                   code, source_name, imported_at, meta_json,
+                   node_count, folder_count, bookmark_count
             FROM documents
             WHERE id = $id;
             """;
@@ -1429,9 +1744,16 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         }
 
         return new DocumentRow(
-            reader.GetString(0),
-            reader.IsDBNull(1) ? null : reader.GetString(1),
-            reader.IsDBNull(2) ? null : reader.GetInt32(2));
+            RootKind: reader.GetString(0),
+            RootPropsJson: reader.IsDBNull(1) ? null : reader.GetString(1),
+            RootsOrdinal: reader.IsDBNull(2) ? null : reader.GetInt32(2),
+            Code: reader.IsDBNull(3) ? null : reader.GetString(3),
+            SourceName: reader.IsDBNull(4) ? null : reader.GetString(4),
+            ImportedAt: ParseTimestamp(reader.GetString(5))!.Value,
+            MetaJson: reader.IsDBNull(6) ? null : reader.GetString(6),
+            NodeCount: reader.GetInt32(7),
+            FolderCount: reader.GetInt32(8),
+            BookmarkCount: reader.GetInt32(9));
     }
 
     private static List<NodeRow> ReadNodeRows(SqliteConnection connection, long documentId)
@@ -1701,7 +2023,31 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
 
     private readonly record struct PendingNode(BookmarkItem Item, long? ParentRowId, int Position, int Depth);
 
-    private sealed record DocumentRow(string RootKind, string? RootPropsJson, int? RootsOrdinal);
+    private sealed record ExportDescriptionRow(
+        string Url,
+        string Status,
+        bool? IsSuccess,
+        string? ResultJson,
+        string? ErrorsJson,
+        DateTimeOffset? CreatedAt,
+        DateTimeOffset? ProcessedAt);
+
+    private static readonly HashSet<string> MetaOverrides = new(StringComparer.Ordinal)
+    {
+        "code", "importedAt", "sourceName", "nodeCount", "folderCount", "bookmarkCount", "exportedAt",
+    };
+
+    private sealed record DocumentRow(
+        string RootKind,
+        string? RootPropsJson,
+        int? RootsOrdinal,
+        string? Code,
+        string? SourceName,
+        DateTimeOffset ImportedAt,
+        string? MetaJson,
+        int NodeCount,
+        int FolderCount,
+        int BookmarkCount);
 
     private sealed record NodeRow(
         bool IsFolder,

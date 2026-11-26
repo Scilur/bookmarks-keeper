@@ -42,6 +42,24 @@ public sealed class LibraryService
         return document is null ? null : _store.GetFolderChildren(document.Id, parentId);
     }
 
+    /// <summary>
+    /// Builds the self-contained export of one import: metadata, collected descriptions and the
+    /// original bookmark payload. Returns <see langword="null"/> for an unknown code.
+    /// </summary>
+    public byte[]? ExportWithDescriptions(string code)
+    {
+        var document = GetImport(code);
+
+        if (document is null)
+        {
+            return null;
+        }
+
+        using var buffer = new MemoryStream();
+        _store.ExportJsonWithDescriptions(document.Id, buffer);
+        return buffer.ToArray();
+    }
+
     /// <summary>One bookmark by its identifier.</summary>
     public BookmarkRow? GetBookmark(long bookmarkId) => _store.GetBookmark(bookmarkId);
 

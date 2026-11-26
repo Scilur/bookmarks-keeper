@@ -1,0 +1,36 @@
+<div class="modal fade show d-block" tabindex="-1" role="dialog" style="background: rgba(0, 0, 0, 0.5);" v-if="conflict && conflict.visible">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Import code already exists</h5>
+                <button type="button" class="btn-close" aria-label="Close"
+                        v-on:click="cancelConflict" v-bind:disabled="conflict.busy"></button>
+            </div>
+            <div class="modal-body">
+                <p>
+                    The file is stored under the code <code>{{ conflict.code }}</code>, and an import with
+                    that code already exists.
+                </p>
+                <p class="mb-3">
+                    Delete the existing import and load this file in its place, or import the file under
+                    another code.
+                </p>
+                <label class="form-label" for="conflict-code">New code</label>
+                <input id="conflict-code" class="form-control" v-model="conflict.newCode"
+                       v-bind:disabled="conflict.busy" v-on:keyup.enter="importWithNewCode" />
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" v-on:click="cancelConflict"
+                        v-bind:disabled="conflict.busy">Cancel</button>
+                <button type="button" class="btn btn-outline-danger" v-on:click="replaceExisting"
+                        v-bind:disabled="conflict.busy">
+                    Delete existing and import
+                </button>
+                <button type="button" class="btn btn-primary" v-on:click="importWithNewCode"
+                        v-bind:disabled="conflict.busy || !conflict.newCode.trim()">
+                    Import with this code
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

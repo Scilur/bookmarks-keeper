@@ -1,4 +1,5 @@
-﻿using BookmarksReader.WebApp.Infrastructure;
+﻿using System.Text;
+using BookmarksReader.WebApp.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -23,6 +24,16 @@ public sealed class GatewayController : Controller
     [HttpGet("imports")]
     public async Task<IActionResult> GetImports(CancellationToken cancellationToken) =>
         Proxy(await _apiClient.GetAsync("api/imports", cancellationToken));
+
+    [HttpGet("imports/{code}/export")]
+    public async Task<IActionResult> ExportImport(string code, CancellationToken cancellationToken)
+    {
+        var result = await _apiClient.GetAsync($"api/imports/{Uri.EscapeDataString(code)}/export", cancellationToken);
+
+        return result.StatusCode == StatusCodes.Status200OK
+            ? File(Encoding.UTF8.GetBytes(result.Body), "application/json; charset=utf-8", $"{code}.json")
+            : Proxy(result);
+    }
 
     [HttpGet("imports/{code}/bookmarks")]
     public async Task<IActionResult> GetBookmarks(string code, CancellationToken cancellationToken) =>
@@ -86,22 +97,26 @@ public sealed class GatewayController : Controller
         Proxy(await _apiClient.SendJsonAsync(HttpMethod.Delete, $"api/imports/{Uri.EscapeDataString(code)}", json: null, cancellationToken));
     [HttpPost("imports/upload")]
     [RequestSizeLimit(250L * 1024 * 1024)]
-    public async Task<IActionResult> Upload(
-        [FromForm] IFormFile? file,
-        [FromForm] string? code,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> Upload(CancellationToken cancellationToken)
     {
+        var form = await Request.ReadFormAsync(cancellationToken);
+        var file = form.Files.GetFile("file");
+
         if (file is null || file.Length == 0)
         {
             return BadRequest(new { error = "A bookmarks JSON file is required." });
         }
 
-        if (string.IsNullOrWhiteSpace(code))
+        var fields = form
+            .Where(field => !string.Equals(field.Key, "file", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(field => field.Key, field => field.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+
+        if (!fields.TryGetValue("code", out var code) || string.IsNullOrWhiteSpace(code))
         {
             return BadRequest(new { error = "The import code is required." });
         }
 
-        return Proxy(await _apiClient.UploadAsync("api/imports/upload", file, code, cancellationToken));
+        return Proxy(await _apiClient.UploadAsync("api/imports/upload", file, fields, cancellationToken));
     }
 
     [HttpGet("jobs/types")]

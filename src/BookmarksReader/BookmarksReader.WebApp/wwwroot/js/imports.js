@@ -1,4 +1,4 @@
-﻿const { createApp } = Vue;
+const { createApp } = Vue;
 
 createApp({
     data() {
@@ -14,6 +14,7 @@ createApp({
             uploading: false,
             confirm: { visible: false, title: '', message: '', busy: false },
             pendingImport: null,
+            conflict: { visible: false, code: '', newCode: '', file: null, requestedCode: '', busy: false },
         };
     },
     async mounted() {
@@ -72,39 +73,121 @@ createApp({
                 this.fileLoading = false;
             }
         },
-        async upload() {
+        selectedFile() {
             const input = this.$refs.file;
-            const file = input && input.files ? input.files[0] : null;
+            return input && input.files ? input.files[0] : null;
+        },
+        async upload() {
+            const file = this.selectedFile();
 
             if (!file || !this.code.trim()) {
                 this.error = 'Choose a JSON file and enter a code.';
                 return;
             }
 
+            await this.sendUpload(file, this.code.trim(), {});
+        },
+        async sendUpload(file, code, options) {
             this.uploading = true;
             this.error = null;
 
             try {
                 const form = new FormData();
-                form.append('code', this.code.trim());
                 form.append('file', file);
+                form.append('code', code || '');
 
-                const requestedCode = this.code.trim();
+                if (options.overwrite) {
+                    form.append('overwrite', 'true');
+                }
+
+                if (options.overrideCode) {
+                    form.append('overrideCode', 'true');
+                }
+
                 const result = await appApi.upload('/gateway/imports/upload', form);
+                const savedAs = result && result.code ? result.code : code;
+                const descriptions = result && result.descriptions ? result.descriptions : 0;
 
-                this.uploadMessage = result && result.code && result.code !== requestedCode
-                    ? `Import saved as "${result.code}" because "${requestedCode}" is already in use.`
-                    : `Import saved as "${result && result.code ? result.code : requestedCode}".`;
+                this.uploadMessage = savedAs !== code
+                    ? `Import saved as "${savedAs}" because "${code}" is already in use.`
+                    : `Import saved as "${savedAs}"${descriptions > 0 ? ` with ${descriptions} descriptions` : ''}.`;
 
-                this.code = '';
-                this.fileName = '';
-                this.fileSize = null;
-                input.value = '';
+                this.closeConflict();
+                this.resetPicker();
                 await this.load();
+                return true;
             } catch (error) {
+                if (error.status === 409 && error.body && error.body.codeExists) {
+                    this.conflict = {
+                        visible: true,
+                        code: error.body.codeExists,
+                        newCode: error.body.suggestedCode || error.body.codeExists,
+                        file,
+                        requestedCode: code,
+                        busy: false,
+                    };
+                    return false;
+                }
+
                 this.error = error.message;
+                return false;
             } finally {
                 this.uploading = false;
+            }
+        },
+        async importWithNewCode() {
+            const newCode = this.conflict.newCode.trim();
+
+            if (!this.conflict.file || !newCode) {
+                return;
+            }
+
+            this.conflict.busy = true;
+
+            try {
+                await this.sendUpload(this.conflict.file, newCode, { overrideCode: true });
+            } finally {
+                if (this.conflict.visible) {
+                    this.conflict.busy = false;
+                }
+            }
+        },
+        async replaceExisting() {
+            if (!this.conflict.file) {
+                return;
+            }
+
+            this.conflict.busy = true;
+
+            try {
+                await this.sendUpload(this.conflict.file, this.conflict.code, { overwrite: true });
+            } finally {
+                if (this.conflict.visible) {
+                    this.conflict.busy = false;
+                }
+            }
+        },
+        cancelConflict() {
+            if (this.conflict.busy) {
+                return;
+            }
+
+            this.conflict.visible = false;
+            this.conflict.file = null;
+        },
+        closeConflict() {
+            this.conflict.visible = false;
+            this.conflict.file = null;
+            this.conflict.busy = false;
+        },
+        resetPicker() {
+            this.code = '';
+            this.fileName = '';
+            this.fileSize = null;
+
+            const input = this.$refs.file;
+            if (input) {
+                input.value = '';
             }
         },
         formatSize(bytes) {
@@ -115,6 +198,9 @@ createApp({
             return bytes >= 1048576
                 ? `${(bytes / 1048576).toFixed(1)} MB`
                 : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+        },
+        exportUrl(code) {
+            return `/gateway/imports/${encodeURIComponent(code)}/export`;
         },
         open(code) {
             window.location.href = `/Imports/Details/${encodeURIComponent(code)}`;

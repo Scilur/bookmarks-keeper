@@ -40,6 +40,15 @@ public static class ContentEndpoints
                 : Results.NotFound(new { error = $"There is no bookmark {id}." });
         });
 
+        app.MapGet("/api/imports/{code}/export", (string code, LibraryService library) =>
+        {
+            var content = library.ExportWithDescriptions(code);
+
+            return content is null
+                ? Results.NotFound(new { error = $"There is no import with code \"{code}\"." })
+                : Results.File(content, "application/json; charset=utf-8", $"{code}.json");
+        });
+
         app.MapGet("/api/imports/{code}/folders/children", (
             string code,
             long? parentId,
@@ -118,6 +127,8 @@ public static class ContentEndpoints
             var form = await request.ReadFormAsync();
             var file = form.Files.GetFile("file");
             var code = form["code"].ToString();
+            var overwrite = bool.TryParse(form["overwrite"], out var overwriteValue) && overwriteValue;
+            var overrideCode = bool.TryParse(form["overrideCode"], out var overrideValue) && overrideValue;
 
             if (file is null || file.Length == 0)
             {
@@ -138,8 +149,23 @@ public static class ContentEndpoints
                     await file.CopyToAsync(stream);
                 }
 
-                var result = service.ImportWithUniqueCode(path, code);
-                return Results.Ok(new { documentId = result.DocumentId, code = result.Code, renamed = result.Renamed });
+                var result = service.ImportFile(path, code, overwrite, overrideCode);
+                return Results.Ok(new
+                {
+                    documentId = result.DocumentId,
+                    code = result.Code,
+                    renamed = result.Renamed,
+                    descriptions = result.Descriptions,
+                });
+            }
+            catch (ImportCodeConflictException exception)
+            {
+                return Results.Conflict(new
+                {
+                    error = exception.Message,
+                    codeExists = exception.Code,
+                    suggestedCode = exception.SuggestedCode,
+                });
             }
             catch (DuplicateImportCodeException exception)
             {

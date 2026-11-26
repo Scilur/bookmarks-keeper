@@ -34,7 +34,11 @@ public sealed class ApiClient
     public Task<HttpResponseMessage> OpenStreamAsync(string path, CancellationToken cancellationToken = default) =>
         _httpClient.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
-    public async Task<ApiResult> UploadAsync(string path, IFormFile file, string code, CancellationToken cancellationToken = default)
+    public async Task<ApiResult> UploadAsync(
+        string path,
+        IFormFile file,
+        IReadOnlyDictionary<string, string> fields,
+        CancellationToken cancellationToken = default)
     {
         using var content = new MultipartFormDataContent();
         await using var stream = file.OpenReadStream();
@@ -44,7 +48,12 @@ public sealed class ApiClient
             string.IsNullOrWhiteSpace(file.ContentType) ? "application/json" : file.ContentType);
 
         content.Add(fileContent, "file", file.FileName);
-        content.Add(new StringContent(code, Encoding.UTF8), "code");
+
+        // Every form field is forwarded as is, so flags such as overwrite reach the API.
+        foreach (var field in fields)
+        {
+            content.Add(new StringContent(field.Value, Encoding.UTF8), field.Key);
+        }
 
         using var response = await _httpClient.PostAsync(path, content, cancellationToken);
         return new ApiResult((int)response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));

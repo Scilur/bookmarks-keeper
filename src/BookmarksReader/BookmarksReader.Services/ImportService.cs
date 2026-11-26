@@ -11,6 +11,13 @@ namespace BookmarksReader.Services;
 /// <param name="Renamed"><see langword="true"/> when the requested code was taken and a suffix was added.</param>
 public sealed record ImportResult(long DocumentId, string Code, bool Renamed);
 
+/// <summary>Outcome of an uploaded file.</summary>
+/// <param name="DocumentId">Identifier of the stored document.</param>
+/// <param name="Code">Code the document was actually stored under.</param>
+/// <param name="Renamed"><see langword="true"/> when the stored code differs from the requested one.</param>
+/// <param name="Descriptions">Number of descriptions that came with the file.</param>
+public sealed record ImportFileResult(long DocumentId, string Code, bool Renamed, int Descriptions);
+
 /// <summary>
 /// Imports a bookmarks JSON file into the database under a unique code.
 /// </summary>
@@ -85,6 +92,66 @@ public sealed class ImportService
         }
 
         throw new InvalidOperationException($"Could not find a free import code for \"{requestedCode}\".");
+    }
+
+    /// <summary>
+    /// Imports an uploaded file. A code stored inside the file is authoritative; when it is already
+    /// taken the call either replaces the existing import (<paramref name="overwrite"/>), suffixes
+    /// the code (no embedded code), or throws <see cref="ImportCodeConflictException"/> so the user
+    /// can choose. <paramref name="overrideCode"/> forces the requested code over the embedded one.
+    /// </summary>
+    /// <exception cref="ImportCodeConflictException">The embedded code is already used.</exception>
+    /// <exception cref="ReservedImportCodeException">The code is reserved for whole-database operations.</exception>
+    /// <exception cref="DuplicateImportCodeException">The code was taken between the check and the insert.</exception>
+    public ImportFileResult ImportFile(string filePath, string requestedCode, bool overwrite, bool overrideCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestedCode);
+
+        using var data = new BookmarksDataReader().Read(filePath);
+
+        var embeddedCode = data.Metadata?.Code;
+        var code = overrideCode || string.IsNullOrWhiteSpace(embeddedCode) ? requestedCode.Trim() : embeddedCode;
+
+        if (string.Equals(code, ReservedCodes.AllImports, StringComparison.Ordinal))
+        {
+            throw new ReservedImportCodeException(code);
+        }
+
+        var existing = _store.GetDocumentByCode(code);
+
+        if (existing is not null)
+        {
+            if (overwrite)
+            {
+                _store.DeleteDocument(existing.Id);
+            }
+            else if (string.IsNullOrWhiteSpace(embeddedCode) && !overrideCode)
+            {
+                // A plain bookmarks file keeps the familiar suffix behaviour.
+                code = BuildNextImportCode(code, _store.GetImportCodes());
+            }
+            else
+            {
+                // The file carries this code, or the user typed it explicitly: ask what to do.
+                throw new ImportCodeConflictException(code, BuildNextImportCode(code, _store.GetImportCodes()));
+            }
+        }
+
+        var documentId = _store.Import(data, code);
+
+        // A file without descriptions behaves like a fresh import: failed links get another chance.
+        // Files with descriptions are authoritative, so nothing is reset for them.
+        if (data.Descriptions.Count == 0)
+        {
+            _store.ResetDescriptionsForDocument(documentId, onlyFailed: true);
+        }
+
+        return new ImportFileResult(
+            documentId,
+            code,
+            Renamed: !string.Equals(code, requestedCode.Trim(), StringComparison.Ordinal),
+            Descriptions: data.Descriptions.Count);
     }
 
     /// <summary>Picks <c>code-NNN</c> where NNN is one greater than the largest existing suffix.</summary>

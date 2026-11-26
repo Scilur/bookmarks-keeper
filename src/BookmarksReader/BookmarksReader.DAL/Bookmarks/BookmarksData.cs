@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Globalization;
+using System.Text.Json;
 
 namespace BookmarksReader.DAL.Bookmarks;
 
@@ -12,15 +13,27 @@ namespace BookmarksReader.DAL.Bookmarks;
 /// </remarks>
 public sealed class BookmarksData : IDisposable
 {
+    private const string ExportedFormatName = "bookmarks-reader";
+    private const string PayloadPropertyName = "data";
+
     private readonly JsonDocument _document;
+    private readonly JsonElement _payloadRoot;
     private Dictionary<string, BookmarkItem>? _byId;
     private int? _totalCount;
     private bool _disposed;
 
-    private BookmarksData(JsonDocument document, IReadOnlyList<BookmarkItem> roots)
+    private BookmarksData(
+        JsonDocument document,
+        JsonElement payloadRoot,
+        IReadOnlyList<BookmarkItem> roots,
+        ImportedMetadata? metadata,
+        IReadOnlyList<ImportedDescription> descriptions)
     {
         _document = document;
+        _payloadRoot = payloadRoot;
         Roots = roots;
+        Metadata = metadata;
+        Descriptions = descriptions;
     }
 
     /// <summary>
@@ -29,8 +42,17 @@ public sealed class BookmarksData : IDisposable
     /// </summary>
     public BookmarksSource? Source { get; internal set; }
 
-    /// <summary>The root JSON element of the file, as is.</summary>
-    public JsonElement Root => _document.RootElement;
+    /// <summary>
+    /// The root of the bookmark payload: the file itself for a plain export, or its <c>data</c>
+    /// element when the file is a <c>bookmarks-reader</c> envelope with metadata and descriptions.
+    /// </summary>
+    public JsonElement Root => _payloadRoot;
+
+    /// <summary>Metadata written by the export, or <see langword="null"/> for a plain bookmarks file.</summary>
+    public ImportedMetadata? Metadata { get; }
+
+    /// <summary>Descriptions stored in the file; empty for a plain bookmarks file.</summary>
+    public IReadOnlyList<ImportedDescription> Descriptions { get; }
 
     /// <summary>Root nodes: the elements of the top-level array.</summary>
     public IReadOnlyList<BookmarkItem> Roots { get; }
@@ -104,16 +126,41 @@ public sealed class BookmarksData : IDisposable
     internal static BookmarksData Create(JsonDocument document)
     {
         var root = document.RootElement;
+        var payload = root;
+        var pathPrefix = "$";
+
+        // Files written by the export carry metadata and descriptions around the original payload.
+        if (root.ValueKind == JsonValueKind.Object &&
+            root.TryGetProperty("format", out var format) &&
+            format.ValueKind == JsonValueKind.String &&
+            string.Equals(format.GetString(), ExportedFormatName, StringComparison.OrdinalIgnoreCase) &&
+            root.TryGetProperty(PayloadPropertyName, out var dataElement))
+        {
+            payload = dataElement;
+            pathPrefix = "$." + PayloadPropertyName;
+        }
+
+        var roots = BuildRoots(payload, pathPrefix);
+        return new BookmarksData(
+            document,
+            payload,
+            roots,
+            ReadMetadata(root),
+            ReadDescriptions(root));
+    }
+
+    private static List<BookmarkItem> BuildRoots(JsonElement payload, string pathPrefix)
+    {
         var roots = new List<BookmarkItem>();
 
-        switch (root.ValueKind)
+        switch (payload.ValueKind)
         {
             case JsonValueKind.Array:
             {
                 var index = 0;
-                foreach (var element in root.EnumerateArray())
+                foreach (var element in payload.EnumerateArray())
                 {
-                    roots.Add(new BookmarkItem(element, parent: null, index, rootJsonPath: $"$[{index}]"));
+                    roots.Add(new BookmarkItem(element, parent: null, index, rootJsonPath: $"{pathPrefix}[{index}]"));
                     index++;
                 }
 
@@ -121,7 +168,7 @@ public sealed class BookmarksData : IDisposable
             }
 
             case JsonValueKind.Object
-                when root.TryGetProperty("roots", out var rootsElement) &&
+                when payload.TryGetProperty("roots", out var rootsElement) &&
                      rootsElement.ValueKind == JsonValueKind.Object:
             {
                 var index = 0;
@@ -141,7 +188,7 @@ public sealed class BookmarksData : IDisposable
                         property.Value,
                         parent: null,
                         index,
-                        rootJsonPath: $"$.roots.{property.Name}",
+                        rootJsonPath: $"{pathPrefix}.roots.{property.Name}",
                         rootDisplayPath: hasTitle
                             ? null
                             : BookmarkItem.CombineDisplayPath(parentPath: null, property.Name),
@@ -153,17 +200,91 @@ public sealed class BookmarksData : IDisposable
             }
 
             case JsonValueKind.Object:
-                roots.Add(new BookmarkItem(root, parent: null, indexInParent: 0));
+                roots.Add(new BookmarkItem(payload, parent: null, indexInParent: 0));
                 break;
 
             default:
                 throw new InvalidDataException(
                     "The bookmarks file root must be a JSON array or object, " +
-                    $"but {root.ValueKind} was found.");
+                    $"but {payload.ValueKind} was found.");
         }
 
-        return new BookmarksData(document, roots);
+        return roots;
     }
+
+    private static ImportedMetadata? ReadMetadata(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("meta", out var meta) ||
+            meta.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        string? code = meta.TryGetProperty("code", out var codeElement) && codeElement.ValueKind == JsonValueKind.String
+            ? codeElement.GetString()
+            : null;
+
+        return new ImportedMetadata(
+            string.IsNullOrWhiteSpace(code) ? null : code.Trim(),
+            meta.GetRawText());
+    }
+
+    private static IReadOnlyList<ImportedDescription> ReadDescriptions(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("descriptions", out var map) ||
+            map.ValueKind != JsonValueKind.Object)
+        {
+            return Array.Empty<ImportedDescription>();
+        }
+
+        var descriptions = new List<ImportedDescription>();
+
+        foreach (var property in map.EnumerateObject())
+        {
+            if (property.Value.ValueKind != JsonValueKind.Object ||
+                string.IsNullOrWhiteSpace(property.Name))
+            {
+                continue;
+            }
+
+            var value = property.Value;
+            var status = ReadString(value, "status") ?? "Processed";
+
+            bool? isSuccess = value.TryGetProperty("isSuccess", out var success) &&
+                              success.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? success.GetBoolean()
+                : null;
+
+            descriptions.Add(new ImportedDescription(
+                Url: property.Name,
+                Status: status,
+                IsSuccess: isSuccess,
+                ResultJson: ReadRaw(value, "result"),
+                ErrorsJson: ReadRaw(value, "errors"),
+                CreatedAt: ReadTimestamp(value, "createdAt"),
+                ProcessedAt: ReadTimestamp(value, "processedAt")));
+        }
+
+        return descriptions;
+    }
+
+    private static string? ReadString(JsonElement value, string property) =>
+        value.TryGetProperty(property, out var element) && element.ValueKind == JsonValueKind.String
+            ? element.GetString()
+            : null;
+
+    private static string? ReadRaw(JsonElement value, string property) =>
+        value.TryGetProperty(property, out var element) && element.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined
+            ? element.GetRawText()
+            : null;
+
+    private static DateTimeOffset? ReadTimestamp(JsonElement value, string property) =>
+        ReadString(value, property) is { } text &&
+        DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+            ? parsed
+            : null;
 
     private Dictionary<string, BookmarkItem> BuildIdIndex()
     {

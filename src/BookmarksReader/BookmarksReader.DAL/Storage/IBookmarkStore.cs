@@ -12,6 +12,9 @@ public interface IBookmarkStore
     /// <exception cref="DuplicateImportCodeException">An import with this code already exists.</exception>
     long Import(BookmarksData data, string code);
 
+    /// <summary>Writes the document with its metadata and collected descriptions as JSON.</summary>
+    void ExportJsonWithDescriptions(long documentId, Stream destination);
+
     /// <summary>List of imported documents, newest first.</summary>
     IReadOnlyList<StoredDocument> GetDocuments();
 

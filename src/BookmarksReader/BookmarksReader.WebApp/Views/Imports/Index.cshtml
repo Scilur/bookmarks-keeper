@@ -68,6 +68,8 @@
                         <td class="text-end">{{ item.bookmarkCount.toLocaleString() }}</td>
                         <td class="text-end text-nowrap">
                             <button class="btn btn-sm btn-outline-primary me-1" v-on:click="open(item.code)">Open</button>
+                            <a class="btn btn-sm btn-outline-secondary me-1"
+                               v-bind:href="exportUrl(item.code)" title="Download folders, links and descriptions as JSON">Export</a>
                             <button class="btn btn-sm btn-outline-danger" v-on:click="askDelete(item)">Delete</button>
                         </td>
                     </tr>
@@ -80,6 +82,7 @@
     </div>
 
     @await Html.PartialAsync("_ConfirmDelete")
+    @await Html.PartialAsync("_ImportConflict")
 </div>
 
 @section Scripts {
