@@ -64,11 +64,33 @@ var youTubeMaxDelay = ReadDelaySeconds(
     "YOUTUBE_DELAY_MAX_SECONDS",
     YoutubeVideoProcessor.DefaultMaxDelay);
 
-builder.Services.AddSingleton<ILinkProcessorFactory>(_ =>
-    new LinkProcessorFactory(new ILinkProcessor[]
+// Editable settings live in their own JSON file; the environment values are only the defaults
+// used until the file is saved for the first time.
+var settingsPath = Path.GetFullPath(
+    string.IsNullOrWhiteSpace(builder.Configuration["Settings:Path"])
+        ? "configuration.json"
+        : builder.Configuration["Settings:Path"],
+    builder.Environment.ContentRootPath);
+
+builder.Services.AddSingleton(_ => new SettingsService(
+    settingsPath,
+    new AppSettings(new YoutubeDelaySettings(youTubeMinDelay.TotalSeconds, youTubeMaxDelay.TotalSeconds))));
+
+builder.Services.AddSingleton<ILinkProcessorFactory>(provider =>
+{
+    var settings = provider.GetRequiredService<SettingsService>();
+
+    return new LinkProcessorFactory(new ILinkProcessor[]
     {
-        new YoutubeVideoProcessor(youTubeApiKey, httpClient: null, youTubeMinDelay, youTubeMaxDelay),
-    }));
+        new YoutubeVideoProcessor(youTubeApiKey, httpClient: null, delayProvider: () =>
+        {
+            var youtube = settings.Current.Youtube;
+            return new YoutubeDelayRange(
+                TimeSpan.FromSeconds(youtube.DelayMinSeconds),
+                TimeSpan.FromSeconds(youtube.DelayMaxSeconds));
+        }),
+    });
+});
 builder.Services.AddSingleton<DescriptionCollector>();
 builder.Services.AddSingleton<JobEventBus>();
 builder.Services.AddSingleton<JobManager>();
@@ -78,10 +100,12 @@ var app = builder.Build();
 app.Services.GetRequiredService<JobManager>().RecoverInterruptedRuns();
 
 app.Logger.LogInformation("YouTube API key configured: {Configured}", !string.IsNullOrWhiteSpace(youTubeApiKey));
+var currentSettings = app.Services.GetRequiredService<SettingsService>();
 app.Logger.LogInformation(
-    "YouTube request delay: {Min}-{Max} seconds",
-    youTubeMinDelay.TotalSeconds,
-    youTubeMaxDelay.TotalSeconds);
+    "YouTube request delay: {Min}-{Max} seconds (settings file: {Path})",
+    currentSettings.Current.Youtube.DelayMinSeconds,
+    currentSettings.Current.Youtube.DelayMaxSeconds,
+    currentSettings.Path);
 
 if (generatedToken)
 {
@@ -232,6 +256,7 @@ app.MapGet("/api/transcripts/{videoId}", (string videoId, TranscriptService serv
 
 app.MapContentEndpoints();
 app.MapJobEndpoints();
+app.MapSettingsEndpoints();
 
 app.Run();
 

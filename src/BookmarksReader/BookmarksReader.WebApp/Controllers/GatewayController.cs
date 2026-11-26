@@ -119,6 +119,21 @@ public sealed class GatewayController : Controller
         return Proxy(await _apiClient.UploadAsync("api/imports/upload", file, fields, cancellationToken));
     }
 
+    [HttpGet("settings")]
+    public async Task<IActionResult> GetSettings(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync("api/settings", cancellationToken));
+
+    [HttpPut("settings")]
+    public async Task<IActionResult> UpdateSettings(CancellationToken cancellationToken)
+    {
+        var body = await ReadBodyAsync(cancellationToken);
+        return Proxy(await _apiClient.SendJsonAsync(HttpMethod.Put, "api/settings", body, cancellationToken));
+    }
+
+    [HttpGet("statistics")]
+    public async Task<IActionResult> GetStatistics(CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync($"api/statistics{Request.QueryString}", cancellationToken));
+
     [HttpGet("jobs/types")]
     public async Task<IActionResult> GetJobTypes(CancellationToken cancellationToken) =>
         Proxy(await _apiClient.GetAsync("api/jobs/types", cancellationToken));

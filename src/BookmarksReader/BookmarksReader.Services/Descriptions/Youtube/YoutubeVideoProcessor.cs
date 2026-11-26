@@ -40,6 +40,7 @@ public sealed class YoutubeVideoProcessor : ILinkProcessor
     private readonly string? _apiKey;
     private readonly TimeSpan _minDelay;
     private readonly TimeSpan _maxDelay;
+    private readonly Func<YoutubeDelayRange>? _delayProvider;
 
     /// <summary>Creates the processor with the API key taken from the environment.</summary>
     public YoutubeVideoProcessor()
@@ -65,6 +66,17 @@ public sealed class YoutubeVideoProcessor : ILinkProcessor
 
         _minDelay = minimum < TimeSpan.Zero ? TimeSpan.Zero : minimum;
         _maxDelay = maximum < _minDelay ? _minDelay : maximum;
+    }
+
+    /// <summary>
+    /// Creates the processor whose pause bounds are read from a provider on every request, so
+    /// settings edited in the administration UI apply to the next processing without a restart.
+    /// </summary>
+    public YoutubeVideoProcessor(string? apiKey, HttpClient? httpClient, Func<YoutubeDelayRange> delayProvider)
+        : this(apiKey, httpClient)
+    {
+        ArgumentNullException.ThrowIfNull(delayProvider);
+        _delayProvider = delayProvider;
     }
 
     public bool CanProcess(string url) => YoutubeUrlParser.TryGetVideoId(url, out _);
@@ -126,10 +138,11 @@ public sealed class YoutubeVideoProcessor : ILinkProcessor
     /// </summary>
     private void DelayAfterRequest(CancellationToken cancellationToken)
     {
-        var spread = _maxDelay - _minDelay;
+        var (minDelay, maxDelay) = GetDelayBounds();
+        var spread = maxDelay - minDelay;
         var delay = spread <= TimeSpan.Zero
-            ? _minDelay
-            : _minDelay + TimeSpan.FromMilliseconds(Random.Shared.NextDouble() * spread.TotalMilliseconds);
+            ? minDelay
+            : minDelay + TimeSpan.FromMilliseconds(Random.Shared.NextDouble() * spread.TotalMilliseconds);
 
         if (delay <= TimeSpan.Zero)
         {
@@ -147,6 +160,19 @@ public sealed class YoutubeVideoProcessor : ILinkProcessor
         }
 
         Thread.Sleep(delay);
+    }
+
+    private (TimeSpan Min, TimeSpan Max) GetDelayBounds()
+    {
+        if (_delayProvider is null)
+        {
+            return (_minDelay, _maxDelay);
+        }
+
+        var range = _delayProvider();
+        var min = range.Min < TimeSpan.Zero ? TimeSpan.Zero : range.Min;
+        var max = range.Max < min ? min : range.Max;
+        return (min, max);
     }
 
     private static LinkProcessingResult BuildResult(string videoId, string sourceUrl, string payload)
