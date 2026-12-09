@@ -111,3 +111,90 @@ code {
     outline: 2px solid #86b7fe;
     outline-offset: 1px;
 }
+
+/* Folder links page: rows with a description open a preview. */
+.row-clickable {
+    cursor: pointer;
+}
+
+/* Links grid and details panel: a draggable split with a saved width. */
+.links-split {
+    display: flex;
+    align-items: stretch;
+}
+
+.links-split-pane {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.links-split-pane > .card {
+    flex: 1 1 auto;
+}
+
+.links-split-pane-grow {
+    flex: 1 1 0;
+}
+
+.links-split-handle {
+    flex: 0 0 0.75rem;
+    cursor: col-resize;
+    position: relative;
+    touch-action: none;
+}
+
+.links-split-handle::before {
+    content: "";
+    position: absolute;
+    top: 0.25rem;
+    bottom: 0.25rem;
+    left: 50%;
+    width: 2px;
+    transform: translateX(-50%);
+    background: #dee2e6;
+    border-radius: 1px;
+}
+
+.links-split-handle:hover::before {
+    background: #adb5bd;
+}
+
+.links-split-handle:focus-visible {
+    outline: 2px solid #86b7fe;
+    outline-offset: -2px;
+}
+
+body.resizing-split {
+    cursor: col-resize;
+    user-select: none;
+}
+
+@media (max-width: 1199.98px) {
+    .links-split {
+        display: block;
+    }
+
+    .links-split-pane {
+        width: 100% !important;
+        flex: 1 1 auto !important;
+    }
+
+    .links-split-pane + .links-split-pane {
+        margin-top: 1rem;
+    }
+
+    .links-split-handle {
+        display: none;
+    }
+}
+
+/* Collapsible cards: the caret follows the expanded state Bootstrap keeps on the button. */
+.collapse-toggle .collapse-caret {
+    display: inline-block;
+    transition: transform 0.2s ease;
+}
+
+.collapse-toggle[aria-expanded="true"] .collapse-caret {
+    transform: rotate(180deg);
+}

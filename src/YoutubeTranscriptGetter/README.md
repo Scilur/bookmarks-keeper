@@ -16,20 +16,27 @@ BookmarksReader API.
 3. Edit `config.json` in this folder:
    ```json
    {
-     "apiUrl": "http://127.0.0.1:5099/api/transcripts",
+     "apiUrl": "http://127.0.0.1:5099",
      "apiToken": "your-token"
    }
    ```
    After changing the file, press the reload button for the extension on `chrome://extensions`.
-4. Open a YouTube video, click the extension icon and press **Read Transcript**.
+4. Click the extension icon. Choose a batch size and import code, then press **Read Transcripts** to
+   process descriptions without transcripts. Enable **Repeat in Cycle** to keep requesting batches
+   until there are no more matches; turn it off to stop after the current batch.
 
 ## How it works
 
 - `content.js` runs on `youtube.com/watch` pages. It clicks the video's **Show transcript**
-  control (expanding the description or the “more” menu if needed), waits for the transcript
-  panel and reads its segments, including timestamps.
+  control (expanding the description or the “more” menu if needed), waits until transcript
+  segments are visible and reads them with their timestamps. Both YouTube layouts are supported:
+  the legacy `ytd-transcript-renderer` panel and the current “In this video / Transcript” panel
+  that renders `transcript-segment-view-model` items and has no `ytd-transcript-renderer`.
 - `popup.js` sends the extracted transcript to the API with a `Bearer` token, logs the request and
-  the response to the extension console, and shows the result.
+  the response to the extension console, and shows the result. `background.js` runs the
+  **Read Transcripts** workflow in the current tab, supports batches of 1–1000 addresses filtered by
+  import code, retries transcript extraction up to three times, and submits an `ERROR:::` marker if
+  extraction still fails.
 - `config.json` holds the API endpoint and token; it is read every time you press the button.
 
 ## Console logs

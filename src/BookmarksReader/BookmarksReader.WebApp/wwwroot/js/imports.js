@@ -15,6 +15,14 @@ createApp({
             confirm: { visible: false, title: '', message: '', busy: false },
             pendingImport: null,
             conflict: { visible: false, code: '', newCode: '', file: null, requestedCode: '', busy: false },
+            metadataScope: 'ALL',
+            metadataFiles: {
+                descriptions: { file: null, name: '' },
+                transcripts: { file: null, name: '' },
+            },
+            importingPart: null,
+            exportingPart: null,
+            metadataMessage: null,
         };
     },
     async mounted() {
@@ -202,7 +210,66 @@ createApp({
         exportUrl(code) {
             return `/gateway/imports/${encodeURIComponent(code)}/export`;
         },
-        open(code) {
+        exportMetadata(part) {
+            const scope = this.metadataScope || 'ALL';
+            this.exportingPart = part;
+
+            // The response is an attachment, so the page stays where it is.
+            window.location.assign(`/gateway/metadata/${part}/export?code=${encodeURIComponent(scope)}`);
+            setTimeout(() => { this.exportingPart = null; }, 1500);
+        },
+        pickMetadataFile(event, part) {
+            const input = event.target;
+            const file = input.files && input.files[0] ? input.files[0] : null;
+            const entry = this.metadataFiles[part];
+
+            entry.file = file;
+            entry.name = file ? `${file.name} · ${this.formatSize(file.size)}` : '';
+            this.metadataMessage = null;
+        },
+        async importMetadata(part) {
+            const entry = this.metadataFiles[part];
+
+            if (!entry.file) {
+                this.error = `Choose a ${part} JSON file.`;
+                return;
+            }
+
+            this.importingPart = part;
+            this.error = null;
+            this.metadataMessage = null;
+
+            try {
+                const form = new FormData();
+                form.append('file', entry.file);
+
+                const result = await appApi.upload(`/gateway/metadata/${part}/import`, form);
+                this.metadataMessage = this.describeMetadataImport(part, result);
+                this.resetMetadataPicker(part);
+                await this.load();
+            } catch (error) {
+                this.error = error.message;
+            } finally {
+                this.importingPart = null;
+            }
+        },
+        describeMetadataImport(part, result) {
+            const counts = (result && result[part]) || { inserted: 0, updated: 0, skipped: 0 };
+            const label = part === 'descriptions' ? 'Descriptions' : 'Transcripts';
+
+            return `${label}: ${counts.inserted} added, ${counts.updated} replaced, ${counts.skipped} kept.`;
+        },
+        resetMetadataPicker(part) {
+            const entry = this.metadataFiles[part];
+
+            entry.file = null;
+            entry.name = '';
+
+            const input = part === 'descriptions' ? this.$refs.descriptionFileInput : this.$refs.transcriptFileInput;
+            if (input) {
+                input.value = '';
+            }
+        },        open(code) {
             window.location.href = `/Imports/Details/${encodeURIComponent(code)}`;
         },
         askDelete(item) {

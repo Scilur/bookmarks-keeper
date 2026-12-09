@@ -2,13 +2,43 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Read Transcript</title>
+  <title>Read Transcripts</title>
   <style>
     body {
       margin: 12px;
-      width: 260px;
+      width: 280px;
       font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
       color: #1f1f1f;
+    }
+
+    label {
+      display: block;
+      margin: 0 0 8px;
+      font-weight: 600;
+    }
+
+    select {
+      display: block;
+      width: 100%;
+      margin-top: 3px;
+      padding: 6px 8px;
+      border: 1px solid #dadce0;
+      border-radius: 5px;
+      background: #fff;
+      color: inherit;
+      font: inherit;
+    }
+
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 0 10px;
+      font-weight: 500;
+    }
+
+    .toggle input {
+      margin: 0;
     }
 
     button {
@@ -16,11 +46,24 @@
       padding: 9px 12px;
       border: 0;
       border-radius: 6px;
-      background: #c4302b;
       color: #fff;
       font: inherit;
       font-weight: 600;
       cursor: pointer;
+    }
+
+    #get-address {
+      margin-bottom: 8px;
+      background: #188038;
+    }
+
+    #stop-reading {
+      margin-bottom: 8px;
+      background: #5f6368;
+    }
+
+    #read {
+      background: #c4302b;
     }
 
     button:disabled {
@@ -40,7 +83,29 @@
   </style>
 </head>
 <body>
-  <button id="read" type="button">Read Transcript</button>
+  <label for="take">Addresses per batch
+    <select id="take">
+      <option value="1">1</option>
+      <option value="10" selected>10</option>
+      <option value="20">20</option>
+      <option value="50">50</option>
+      <option value="100">100</option>
+      <option value="500">500</option>
+      <option value="1000">1000</option>
+    </select>
+  </label>
+  <label for="import-code">Import code
+    <select id="import-code" disabled>
+      <option value="ALL">ALL</option>
+    </select>
+  </label>
+  <label class="toggle" for="repeat-cycle">
+    <input id="repeat-cycle" type="checkbox">
+    Repeat in Cycle
+  </label>
+  <button id="get-address" type="button" disabled>Read Transcripts</button>
+  <button id="stop-reading" type="button" hidden>Stop Reading</button>
+  <button id="read" type="button" disabled>Read Current Transcript</button>
   <p id="status">Open a YouTube video, then press the button.</p>
   <script src="popup.js"></script>
 </body>

@@ -13,7 +13,14 @@ public sealed record JobTypeInfo(string Id, string Name, string Description);
 /// <param name="Code">Import code; <see langword="null"/> is the aggregate over all imports.</param>
 /// <param name="Pending">Records a Start run would handle right now.</param>
 /// <param name="Failed">Records stored as failed and available for a retry.</param>
-public sealed record JobWorkInfo(string? Code, int Pending, int Failed);
+/// <param name="TranscriptPending">Videos that have no transcript row yet.</param>
+/// <param name="TranscriptDone">Videos with a transcript or marked as having none.</param>
+public sealed record JobWorkInfo(
+    string? Code,
+    int Pending,
+    int Failed,
+    int TranscriptPending = 0,
+    int TranscriptDone = 0);
 
 /// <summary>State of a running job.</summary>
 public sealed record JobSnapshot(
@@ -40,6 +47,15 @@ public sealed class JobManager
     /// <summary>Identifier of the description collection job.</summary>
     public const string DescriptionsJobType = "descriptions";
 
+    /// <summary>
+    /// Identifier of the transcript collection job. The transcripts themselves are captured by the
+    /// browser extension; the run reports how many videos are still without one.
+    /// </summary>
+    public const string TranscriptsJobType = "transcripts";
+
+    /// <summary>How often the transcript backlog is counted again while the job runs.</summary>
+    public static readonly TimeSpan TranscriptPollInterval = TimeSpan.FromSeconds(5);
+
     /// <summary>Processes records that have no result yet.</summary>
     public const string ModePending = "pending";
 
@@ -52,6 +68,10 @@ public sealed class JobManager
     private static readonly JobTypeInfo[] Types =
     {
         new(DescriptionsJobType, "Description collection", "Collects descriptions for bookmarks that have none yet."),
+        new(
+            TranscriptsJobType,
+            "Transcript collection",
+            "Tracks the transcripts the browser extension captures for the selected import; videos without captions are marked as processed."),
     };
 
     private readonly IBookmarkStore _store;
@@ -77,7 +97,16 @@ public sealed class JobManager
     /// <summary>Queued and failed records per import, plus the aggregate over all imports.</summary>
     public IReadOnlyList<JobWorkInfo> GetWork()
     {
-        var work = new List<JobWorkInfo> { new(null, _store.CountPendingWork(null), _store.CountFailedDescriptions(null)) };
+        var all = _store.CountTranscriptWork(documentId: null);
+        var work = new List<JobWorkInfo>
+        {
+            new(
+                null,
+                _store.CountPendingWork(null),
+                _store.CountFailedDescriptions(null),
+                all.Pending,
+                all.Collected + all.Unavailable),
+        };
 
         foreach (var document in _store.GetDocuments())
         {
@@ -86,10 +115,14 @@ public sealed class JobManager
                 continue;
             }
 
+            var transcripts = _store.CountTranscriptWork(document.Id);
+
             work.Add(new JobWorkInfo(
                 document.Code,
                 _store.CountPendingWork(document.Id),
-                _store.CountFailedDescriptions(document.Id)));
+                _store.CountFailedDescriptions(document.Id),
+                transcripts.Pending,
+                transcripts.Collected + transcripts.Unavailable));
         }
 
         return work;
@@ -137,16 +170,32 @@ public sealed class JobManager
             throw new ArgumentException("A restart needs an import code.", nameof(documentCode));
         }
 
-        // A run without any work only produces an empty history row; refuse it instead.
-        if (normalizedMode == ModePending && _store.CountPendingWork(document?.Id) == 0)
+        if (string.Equals(jobType, TranscriptsJobType, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException(
-                "There is nothing to process for this scope. Use \"Reprocess all\" or \"Retry failed\".");
-        }
+            if (normalizedMode != ModePending)
+            {
+                throw new ArgumentException("The transcript job has no restart modes.", nameof(mode));
+            }
 
-        if (document is not null && normalizedMode == ModeAll && document.BookmarkCount == 0)
+            if (_store.CountTranscriptWork(document?.Id).Pending == 0)
+            {
+                throw new InvalidOperationException(
+                    "There is nothing to collect for this scope: every video already has a transcript or is marked as unavailable.");
+            }
+        }
+        else
         {
-            throw new InvalidOperationException($"Import \"{document.Code}\" has no bookmarks.");
+            // A run without any work only produces an empty history row; refuse it instead.
+            if (normalizedMode == ModePending && _store.CountPendingWork(document?.Id) == 0)
+            {
+                throw new InvalidOperationException(
+                    "There is nothing to process for this scope. Use \"Reprocess all\" or \"Retry failed\".");
+            }
+
+            if (document is not null && normalizedMode == ModeAll && document.BookmarkCount == 0)
+            {
+                throw new InvalidOperationException($"Import \"{document.Code}\" has no bookmarks.");
+            }
         }
 
         lock (_sync)
@@ -176,13 +225,21 @@ public sealed class JobManager
         var runId = _store.CreateJobRun(jobType, normalizedMode, document?.Id, document?.Code, startedAt);
         var running = new RunningJob(runId, jobType, normalizedMode, document?.Id, document?.Code, startedAt);
 
+        if (string.Equals(jobType, TranscriptsJobType, StringComparison.OrdinalIgnoreCase))
+        {
+            // The first poll happens only after the interval, so the snapshot returned to the client
+            // must already carry the backlog it is going to work through.
+            var work = _store.CountTranscriptWork(document?.Id);
+            running.Total = work.Pending;
+        }
+
         lock (_sync)
         {
             _running[runId] = running;
         }
 
         PublishSnapshot(running, force: true);
-        _ = Task.Run(() => Run(running));
+        _ = Task.Run(() => RunAsync(running));
         return running.ToSnapshot();
     }
 
@@ -256,11 +313,78 @@ public sealed class JobManager
         };
     }
 
-    private void Run(RunningJob job)
+    private async Task RunAsync(RunningJob job)
     {
         try
         {
-            var progress = new ActionProgress<DescriptionCollectionProgress>(value =>
+            if (string.Equals(job.JobType, TranscriptsJobType, StringComparison.OrdinalIgnoreCase))
+            {
+                await RunTranscriptsAsync(job);
+            }
+            else
+            {
+                RunDescriptions(job);
+            }
+
+            Finish(job, "Completed", result: null, error: null);
+        }
+        catch (OperationCanceledException)
+        {
+            Finish(job, "Stopped", result: null, error: null);
+        }
+        catch (Exception exception)
+        {
+            Finish(job, "Failed", result: null, error: exception.Message);
+        }
+    }
+
+    /// <summary>
+    /// Watches the transcript backlog of one scope: the browser extension stores transcripts (or a
+    /// marker that a video has none) in the background, so the run only recounts the rows every
+    /// five seconds and finishes when nothing is pending any more.
+    /// </summary>
+    private async Task RunTranscriptsAsync(RunningJob job)
+    {
+        var start = _store.CountTranscriptWork(job.DocumentId);
+
+        ApplyTranscriptProgress(job, start, start);
+        PublishSnapshot(job, force: true);
+
+        while (true)
+        {
+            await Task.Delay(TranscriptPollInterval, job.Cancellation.Token);
+
+            var current = _store.CountTranscriptWork(job.DocumentId);
+
+            ApplyTranscriptProgress(job, start, current);
+            PublishSnapshot(job, force: true);
+
+            if (current.Pending == 0)
+            {
+                return;
+            }
+        }
+    }
+
+    private void ApplyTranscriptProgress(RunningJob job, TranscriptWorkInfo start, TranscriptWorkInfo current)
+    {
+        lock (_sync)
+        {
+            // The bar follows the records that were pending when the run started; the counters show
+            // what actually happened while it was running.
+            job.Total = start.Pending;
+            job.Completed = Math.Clamp(start.Pending - current.Pending, 0, start.Pending);
+            job.Processed = Math.Max(0, current.Collected - start.Collected);
+            job.Failed = Math.Max(0, current.Unavailable - start.Unavailable);
+            job.Unsupported = 0;
+            job.Created = 0;
+            job.Reused = 0;
+        }
+    }
+
+    private void RunDescriptions(RunningJob job)
+    {
+        var progress = new ActionProgress<DescriptionCollectionProgress>(value =>
             {
                 lock (_sync)
                 {
@@ -276,18 +400,16 @@ public sealed class JobManager
                 PublishSnapshot(job, force: false);
             });
 
-            var result = new DescriptionCollector(_store, _processorFactory)
-                .Collect(job.DocumentId, progress, resetInProcess: false, job.Cancellation.Token);
+        var result = new DescriptionCollector(_store, _processorFactory)
+            .Collect(job.DocumentId, progress, resetInProcess: false, job.Cancellation.Token);
 
-            Finish(job, "Completed", result, error: null);
-        }
-        catch (OperationCanceledException)
+        lock (_sync)
         {
-            Finish(job, "Stopped", result: null, error: null);
-        }
-        catch (Exception exception)
-        {
-            Finish(job, "Failed", result: null, error: exception.Message);
+            job.Processed = result.Processed;
+            job.Failed = result.Failed;
+            job.Unsupported = result.Unsupported;
+            job.Created = result.Created;
+            job.Reused = result.Reused;
         }
     }
 

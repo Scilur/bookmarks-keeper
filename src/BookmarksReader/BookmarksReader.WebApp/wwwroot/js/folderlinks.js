@@ -1,6 +1,7 @@
 const { createApp } = Vue;
 
 createApp({
+    mixins: [window.linkViewerMixin],
     data() {
         const context = window.folderContext || {};
 
@@ -74,16 +75,6 @@ createApp({
             this.page = page;
             await this.load();
         },
-        descriptionClass(row) {
-            if (!row || !row.descriptionStatus) {
-                return 'bg-secondary';
-            }
 
-            if (row.descriptionStatus !== 'Processed') {
-                return 'bg-warning text-dark';
-            }
-
-            return row.descriptionIsSuccess === true ? 'bg-success' : 'bg-danger';
-        },
     },
 }).mount('#app');

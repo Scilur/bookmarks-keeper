@@ -1,14 +1,118 @@
 const button = document.getElementById('read');
+const getAddressButton = document.getElementById('get-address');
+const stopReadingButton = document.getElementById('stop-reading');
 const statusElement = document.getElementById('status');
+const takeSelect = document.getElementById('take');
+const importCodeSelect = document.getElementById('import-code');
+const repeatCycleToggle = document.getElementById('repeat-cycle');
+let importCodesLoaded = false;
+let runActive = false;
+let readInProgress = false;
+let currentTabSupported = false;
+let stateRequestPending = false;
+let repeatCycleUpdatePending = false;
+
+getAddressButton.addEventListener('click', async () => {
+  getAddressButton.disabled = true;
+  button.disabled = true;
+  takeSelect.disabled = true;
+  importCodeSelect.disabled = true;
+  setStatus('Starting transcript processing…');
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+
+    if (!tab?.id) {
+      throw new Error('Could not find the active tab.');
+    }
+
+    const result = await chrome.runtime.sendMessage({
+      type: 'GET_ADDRESS_AND_READ_TRANSCRIPT',
+      tabId: tab.id,
+      take: Number(takeSelect.value),
+      importCode: importCodeSelect.value,
+      repeatCycle: repeatCycleToggle.checked,
+    });
+
+    if (!result?.ok) {
+      throw new Error(result?.error ?? 'The transcript could not be read.');
+    }
+
+    const summary = result.processed === 0
+      ? 'No descriptions without transcripts were found.'
+      : `Processed ${result.processed} addresses in ${result.batches} batches. ` +
+        `Transcripts saved: ${result.savedTranscripts}; error markers saved: ${result.savedErrorMarkers}.`;
+    const failures = result.apiFailures?.length
+      ? ` API failures: ${result.apiFailures.join(' | ')}`
+      : '';
+    setStatus(`${summary} ${result.stopReason ?? ''}${failures}`, result.apiFailures?.length > 0);
+  } catch (error) {
+    console.error('[transcript-getter] failed', error);
+    setStatus(`Error: ${error.message}`, true);
+  } finally {
+    repeatCycleToggle.checked = false;
+    await refreshRunState();
+  }
+});
+
+stopReadingButton.addEventListener('click', async () => {
+  stopReadingButton.disabled = true;
+  setStatus('Stopping after the current address is saved…');
+
+  try {
+    const result = await chrome.runtime.sendMessage({ type: 'STOP_READING' });
+
+    if (!result?.ok) {
+      throw new Error(
+        result?.error ??
+        'Could not stop transcript processing: the background service did not respond to STOP_READING. ' +
+        'Reload the extension on chrome://extensions.'
+      );
+    }
+
+    await refreshRunState();
+  } catch (error) {
+    console.error('[transcript-getter] failed to stop processing', error);
+    setStatus(`Error: ${error.message}`, true);
+    stopReadingButton.disabled = false;
+  }
+});
+
+repeatCycleToggle.addEventListener('change', async () => {
+  repeatCycleUpdatePending = true;
+  setStatus(
+    repeatCycleToggle.checked
+      ? 'Repeat in Cycle enabled.'
+      : 'Repeat in Cycle disabled.'
+  );
+
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: 'SET_REPEAT_CYCLE',
+      enabled: repeatCycleToggle.checked,
+    });
+
+    if (result && !result.ok) {
+      throw new Error(result?.error ?? 'Could not update Repeat in Cycle.');
+    }
+  } catch (error) {
+    console.error('[transcript-getter] failed to update repeat cycle', error);
+    setStatus(`Error: ${error.message}`, true);
+  } finally {
+    repeatCycleUpdatePending = false;
+  }
+});
 
 button.addEventListener('click', async () => {
+  readInProgress = true;
   button.disabled = true;
+  getAddressButton.disabled = true;
   setStatus('Reading the transcript…');
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
-    if (!tab?.id || !/^https:\/\/www\.youtube\.com\/watch/.test(tab.url ?? '')) {
+    if (!tab?.id || !isSupportedTranscriptPage(tab.url)) {
       throw new Error('Open a YouTube video page first.');
     }
 
@@ -35,12 +139,14 @@ button.addEventListener('click', async () => {
       segments: transcript.segments,
     };
 
+    const endpointUrl = config.apiUrl + '/api/transcripts';
+
     console.log('[transcript-getter] request', {
-      apiUrl: config.apiUrl,
+      apiUrl: endpointUrl,
       body: request,
     });
 
-    const response = await fetch(config.apiUrl, {
+    const response = await fetch(endpointUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -64,9 +170,134 @@ button.addEventListener('click', async () => {
     console.error('[transcript-getter] failed', error);
     setStatus(`Error: ${error.message}`, true);
   } finally {
-    button.disabled = false;
+    readInProgress = false;
+    await refreshRunState();
   }
 });
+
+initializeControls();
+refreshCurrentTabSupport();
+refreshRunState();
+setInterval(refreshRunState, 750);
+chrome.tabs.onActivated.addListener(refreshCurrentTabSupport);
+chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+  if (tab.active && (changeInfo.url || changeInfo.status === 'complete')) {
+    refreshCurrentTabSupport();
+  }
+});
+
+async function initializeControls() {
+  try {
+    const response = await chrome.runtime.sendMessage({ type: 'GET_IMPORT_CODES' });
+
+    if (!response) {
+      throw new Error(
+        'The extension background did not respond. Reload the extension on chrome://extensions.'
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(response.error ?? 'The extension background could not load import codes.');
+    }
+
+    if (!Array.isArray(response.codes)) {
+      throw new Error('The extension background returned an invalid import-code list.');
+    }
+
+    importCodeSelect.replaceChildren();
+    addImportOption('ALL');
+
+    for (const code of response.codes) {
+      addImportOption(code);
+    }
+
+    importCodesLoaded = true;
+    await refreshRunState();
+  } catch (error) {
+    console.error('[transcript-getter] failed to load import codes', error);
+    setStatus(`Could not load import codes: ${error.message}`, true);
+  }
+}
+
+function addImportOption(code) {
+  const option = document.createElement('option');
+  option.value = code;
+  option.textContent = code;
+  importCodeSelect.append(option);
+}
+
+async function refreshCurrentTabSupport() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    currentTabSupported = isSupportedTranscriptPage(tab?.url);
+    await refreshRunState();
+  } catch (error) {
+    currentTabSupported = false;
+    console.error('[transcript-getter] failed to check active page', error);
+    await refreshRunState();
+  }
+}
+
+function isSupportedTranscriptPage(url) {
+  if (!url) {
+    return false;
+  }
+
+  try {
+    const page = new URL(url);
+    const videoId = page.searchParams.get('v');
+
+    return page.protocol === 'https:'
+      && page.hostname === 'www.youtube.com'
+      && page.pathname === '/watch'
+      && Boolean(videoId);
+  } catch {
+    return false;
+  }
+}
+
+async function refreshRunState() {
+  if (stateRequestPending) {
+    return;
+  }
+
+  stateRequestPending = true;
+
+  try {
+    const response = await chrome.runtime.sendMessage({ type: 'GET_TRANSCRIPT_RUN_STATE' });
+
+    if (!response?.ok) {
+      throw new Error(response?.error ?? 'Could not read transcript processing status.');
+    }
+
+    const state = response.state;
+    runActive = Boolean(state?.active);
+    stopReadingButton.hidden = !runActive;
+    stopReadingButton.disabled = Boolean(state?.stopRequested);
+    const controlsLocked = runActive || readInProgress;
+    getAddressButton.disabled = controlsLocked || !importCodesLoaded;
+    button.disabled = controlsLocked || !currentTabSupported;
+    takeSelect.disabled = controlsLocked;
+    importCodeSelect.disabled = controlsLocked || !importCodesLoaded;
+
+    if (runActive) {
+      takeSelect.value = String(state.take);
+      importCodeSelect.value = state.importCode;
+      if (!repeatCycleUpdatePending) {
+        repeatCycleToggle.checked = state.repeatCycle;
+      }
+      const currentUrl = state.currentUrl ? ` ${state.currentUrl}` : '';
+      setStatus(
+        `${state.status} Processed: ${state.processed}; saved: ${state.savedTranscripts}; ` +
+        `error markers: ${state.savedErrorMarkers}.${currentUrl}`
+      );
+    }
+  } catch (error) {
+    console.error('[transcript-getter] failed to read processing status', error);
+  } finally {
+    stateRequestPending = false;
+  }
+}
 
 async function loadConfig() {
   const response = await fetch(chrome.runtime.getURL('config.json'), { cache: 'no-store' });

@@ -275,10 +275,17 @@ public sealed class BookmarksData : IDisposable
             ? element.GetString()
             : null;
 
-    private static string? ReadRaw(JsonElement value, string property) =>
-        value.TryGetProperty(property, out var element) && element.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined
-            ? element.GetRawText()
-            : null;
+    private static string? ReadRaw(JsonElement value, string property)
+    {
+        if (!value.TryGetProperty(property, out var element) ||
+            element.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return null;
+        }
+
+        // Plain error text is exported as a JSON string; keep the text itself in the database.
+        return element.ValueKind == JsonValueKind.String ? element.GetString() : element.GetRawText();
+    }
 
     private static DateTimeOffset? ReadTimestamp(JsonElement value, string property) =>
         ReadString(value, property) is { } text &&

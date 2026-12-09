@@ -79,7 +79,8 @@ public sealed partial class SqliteBookmarkStore
                 DescriptionIsSuccess: reader.IsDBNull(9) ? null : reader.GetInt64(9) == 1,
                 DateAddedMilliseconds: reader.IsDBNull(10) ? null : reader.GetInt64(10),
                 DescriptionResultJson: null,
-                DescriptionErrorsJson: null));
+                DescriptionErrorsJson: null,
+                TranscriptStatus: null));
         }
 
         return new PagedResult<BookmarkRow>(items, total, page, pageSize);
@@ -123,7 +124,8 @@ public sealed partial class SqliteBookmarkStore
             DescriptionIsSuccess: reader.IsDBNull(9) ? null : reader.GetInt64(9) == 1,
             DateAddedMilliseconds: reader.IsDBNull(10) ? null : reader.GetInt64(10),
             DescriptionResultJson: reader.IsDBNull(11) ? null : reader.GetString(11),
-            DescriptionErrorsJson: reader.IsDBNull(12) ? null : reader.GetString(12));
+            DescriptionErrorsJson: reader.IsDBNull(12) ? null : reader.GetString(12),
+            TranscriptStatus: null);
     }
 
     /// <summary>Renames a bookmark; the URL is intentionally not editable.</summary>

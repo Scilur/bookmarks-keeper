@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using BookmarksReader.DAL.Bookmarks;
 
 namespace BookmarksReader.Services.Descriptions.Youtube;
 

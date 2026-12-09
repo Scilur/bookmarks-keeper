@@ -14,6 +14,10 @@ namespace BookmarksReader.WebApp.Controllers;
 [Route("gateway")]
 public sealed class GatewayController : Controller
 {
+    private const string MetadataAll = "all";
+    private const string MetadataDescriptions = "descriptions";
+    private const string MetadataTranscripts = "transcripts";
+
     private readonly ApiClient _apiClient;
 
     public GatewayController(ApiClient apiClient)
@@ -56,6 +60,10 @@ public sealed class GatewayController : Controller
     [HttpGet("bookmarks/{id:long}")]
     public async Task<IActionResult> GetBookmark(long id, CancellationToken cancellationToken) =>
         Proxy(await _apiClient.GetAsync($"api/bookmarks/{id}", cancellationToken));
+
+    [HttpGet("bookmarks/{id:long}/transcript")]
+    public async Task<IActionResult> GetBookmarkTranscript(long id, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync($"api/bookmarks/{id}/transcript", cancellationToken));
 
     [HttpPut("bookmarks/{id:long}")]
     public async Task<IActionResult> UpdateBookmark(long id, CancellationToken cancellationToken)
@@ -119,6 +127,32 @@ public sealed class GatewayController : Controller
         return Proxy(await _apiClient.UploadAsync("api/imports/upload", file, fields, cancellationToken));
     }
 
+    [HttpGet("metadata/export")]
+    public Task<IActionResult> ExportMetadata(CancellationToken cancellationToken) =>
+        ExportMetadataAsync(MetadataAll, cancellationToken);
+
+    [HttpGet("metadata/descriptions/export")]
+    public Task<IActionResult> ExportDescriptionMetadata(CancellationToken cancellationToken) =>
+        ExportMetadataAsync(MetadataDescriptions, cancellationToken);
+
+    [HttpGet("metadata/transcripts/export")]
+    public Task<IActionResult> ExportTranscriptMetadata(CancellationToken cancellationToken) =>
+        ExportMetadataAsync(MetadataTranscripts, cancellationToken);
+
+    [HttpPost("metadata/import")]
+    [RequestSizeLimit(250L * 1024 * 1024)]
+    public Task<IActionResult> ImportMetadata(CancellationToken cancellationToken) =>
+        ImportMetadataAsync(MetadataAll, cancellationToken);
+
+    [HttpPost("metadata/descriptions/import")]
+    [RequestSizeLimit(250L * 1024 * 1024)]
+    public Task<IActionResult> ImportDescriptionMetadata(CancellationToken cancellationToken) =>
+        ImportMetadataAsync(MetadataDescriptions, cancellationToken);
+
+    [HttpPost("metadata/transcripts/import")]
+    [RequestSizeLimit(250L * 1024 * 1024)]
+    public Task<IActionResult> ImportTranscriptMetadata(CancellationToken cancellationToken) =>
+        ImportMetadataAsync(MetadataTranscripts, cancellationToken);
     [HttpGet("settings")]
     public async Task<IActionResult> GetSettings(CancellationToken cancellationToken) =>
         Proxy(await _apiClient.GetAsync("api/settings", cancellationToken));
@@ -168,6 +202,48 @@ public sealed class GatewayController : Controller
     [HttpDelete("jobs/history/{runId:long}")]
     public async Task<IActionResult> DeleteJobRun(long runId, CancellationToken cancellationToken) =>
         Proxy(await _apiClient.SendJsonAsync(HttpMethod.Delete, $"api/jobs/history/{runId}", json: null, cancellationToken));
+
+    /// <summary>Downloads the descriptions, the transcripts or both as a JSON attachment.</summary>
+    private async Task<IActionResult> ExportMetadataAsync(string part, CancellationToken cancellationToken)
+    {
+        var path = part == MetadataAll
+            ? "api/metadata/export"
+            : $"api/metadata/{part}/export";
+        var result = await _apiClient.GetAsync($"{path}{Request.QueryString}", cancellationToken);
+
+        if (result.StatusCode != StatusCodes.Status200OK)
+        {
+            return Proxy(result);
+        }
+
+        var code = Request.Query["code"].ToString();
+        var all = string.IsNullOrWhiteSpace(code) || string.Equals(code, "ALL", StringComparison.Ordinal);
+        var name = all ? $"{part}-all.json" : $"{part}-{code}.json";
+
+        return File(Encoding.UTF8.GetBytes(result.Body), "application/json; charset=utf-8", name);
+    }
+
+    /// <summary>Sends one metadata file to the API, which merges it by collection time.</summary>
+    private async Task<IActionResult> ImportMetadataAsync(string part, CancellationToken cancellationToken)
+    {
+        var form = await Request.ReadFormAsync(cancellationToken);
+        var file = form.Files.GetFile("file");
+
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new { error = $"A JSON file with {part} is required." });
+        }
+
+        var path = part == MetadataAll
+            ? "api/metadata/import"
+            : $"api/metadata/{part}/import";
+
+        return Proxy(await _apiClient.UploadAsync(
+            path,
+            file,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            cancellationToken));
+    }
 
     private async Task<string?> ReadBodyAsync(CancellationToken cancellationToken)
     {

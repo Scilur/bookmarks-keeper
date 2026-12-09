@@ -35,11 +35,11 @@
                                 v-bind:disabled="busy || !selectedType || !canStart">
                             Start
                         </button>
-                        <button class="btn btn-outline-primary" v-on:click="askRestart('all')"
+                        <button class="btn btn-outline-primary" v-if="!isTranscriptJob" v-on:click="askRestart('all')"
                                 v-bind:disabled="busy || !selectedCode || activeForType">
                             Reprocess all
                         </button>
-                        <button class="btn btn-outline-warning" v-on:click="askRestart('failed')"
+                        <button class="btn btn-outline-warning" v-if="!isTranscriptJob" v-on:click="askRestart('failed')"
                                 v-bind:disabled="busy || !selectedCode || activeForType || failedCount === 0">
                             Retry failed ({{ failedCount.toLocaleString() }})
                         </button>
@@ -48,13 +48,24 @@
             </div>
 
             <div class="form-text jobs-toolbar-meta">
-                <span v-if="selectedType">{{ pendingCount.toLocaleString() }} record(s) to process.</span>
-                Start processes new records only; a restart needs a concrete import.
+                <template v-if="isTranscriptJob">
+                    <span>{{ transcriptPending.toLocaleString() }} video(s) without a transcript, {{ transcriptDone.toLocaleString() }} already collected or marked unavailable.</span>
+                    The job follows the browser extension and stops at 100%.
+                </template>
+                <template v-else>
+                    <span v-if="selectedType">{{ pendingCount.toLocaleString() }} record(s) to process.</span>
+                    Start processes new records only; a restart needs a concrete import.
+                </template>
             </div>
 
             <div class="alert alert-secondary py-2 mt-3 mb-0" v-if="selectedType && pendingCount === 0">
-                Nothing new for this scope: every record already has a result.
-                Use <strong>Reprocess all</strong> or <strong>Retry failed</strong> to process it again.
+                <template v-if="isTranscriptJob">
+                    Nothing to collect for this scope: every video already has a transcript or is marked as unavailable.
+                </template>
+                <template v-else>
+                    Nothing new for this scope: every record already has a result.
+                    Use <strong>Reprocess all</strong> or <strong>Retry failed</strong> to process it again.
+                </template>
             </div>
 
             <div class="form-text mt-2" v-if="selectedTypeInfo">{{ selectedTypeInfo.description }}</div>
@@ -100,9 +111,15 @@
                             </div>
                             <div class="small text-muted mt-1">
                                 {{ job.completed.toLocaleString() }} / {{ job.total.toLocaleString() }} handled
-                                · processed {{ job.processed.toLocaleString() }}
-                                · failed {{ job.failed.toLocaleString() }}
-                                <span v-if="job.unsupported">· no processor {{ job.unsupported.toLocaleString() }}</span>
+                                <template v-if="isTranscriptJobRow(job)">
+                                    · collected {{ job.processed.toLocaleString() }}
+                                    · unavailable {{ job.failed.toLocaleString() }}
+                                </template>
+                                <template v-else>
+                                    · processed {{ job.processed.toLocaleString() }}
+                                    · failed {{ job.failed.toLocaleString() }}
+                                    <span v-if="job.unsupported">· no processor {{ job.unsupported.toLocaleString() }}</span>
+                                </template>
                             </div>
                         </td>
                         <td class="small">

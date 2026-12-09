@@ -15,6 +15,18 @@ public interface IBookmarkStore
     /// <summary>Writes the document with its metadata and collected descriptions as JSON.</summary>
     void ExportJsonWithDescriptions(long documentId, Stream destination);
 
+    /// <summary>
+    /// Writes collected descriptions and transcripts as a metadata document; every import when
+    /// <paramref name="documentId"/> is <see langword="null"/>. The part selects the sections.
+    /// </summary>
+    void ExportMetadata(long? documentId, string? code, MetadataPart part, Stream destination);
+
+    /// <summary>
+    /// Merges a metadata document into the database; the later copy of a row wins. Only the
+    /// sections named by <paramref name="part"/> are applied.
+    /// </summary>
+    MetadataImportResult ImportMetadata(Stream source, MetadataPart part);
+
     /// <summary>List of imported documents, newest first.</summary>
     IReadOnlyList<StoredDocument> GetDocuments();
 
@@ -73,6 +85,15 @@ public interface IBookmarkStore
     /// <summary>Returns the stored transcript of a video, or <see langword="null"/>.</summary>
     TranscriptRecord? GetTranscript(string videoId);
 
+    /// <summary>Status of the stored transcript for each of the given video identifiers.</summary>
+    IReadOnlyDictionary<string, string> GetTranscriptStatuses(IReadOnlyCollection<string> videoIds);
+
+    /// <summary>Transcript backlog of one scope, counted by distinct YouTube video.</summary>
+    TranscriptWorkInfo CountTranscriptWork(long? documentId);
+
+    /// <summary>Transcript of the video a bookmark points to, if one was captured.</summary>
+    TranscriptRecord? GetTranscriptByBookmark(long bookmarkId);
+
     /// <summary>Number of bookmarks that point to the same video (same URL or containing the video id).</summary>
     int CountBookmarksForVideo(string url, string videoId);
 
@@ -102,6 +123,11 @@ public interface IBookmarkStore
 
     /// <summary>Descriptions linked to the bookmarks of one import, paged and filtered.</summary>
     PagedResult<DescriptionRow> GetDescriptions(long documentId, int page, int pageSize, string? search, string? status);
+
+    /// <summary>
+    /// Descriptions of YouTube videos without transcripts, optionally restricted to an import code.
+    /// </summary>
+    IReadOnlyList<DescriptionWithoutTranscriptRow> GetDescriptionsWithoutTranscript(int take, string importCode);
 
     /// <summary>One description with the stored JSON result and error text.</summary>
     DescriptionDetail? GetDescription(long descriptionId);

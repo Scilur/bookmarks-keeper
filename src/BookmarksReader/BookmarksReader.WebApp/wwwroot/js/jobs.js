@@ -25,10 +25,20 @@ createApp({
             return this.jobTypes.find((type) => type.id === this.selectedType) || null;
         },
         scopeWork() {
-            return this.work.find((item) => (item.code || '') === this.selectedCode) || { pending: 0, failed: 0 };
+            return this.work.find((item) => (item.code || '') === this.selectedCode) ||
+                { pending: 0, failed: 0, transcriptPending: 0, transcriptDone: 0 };
+        },
+        isTranscriptJob() {
+            return this.selectedType === 'transcripts';
+        },
+        transcriptPending() {
+            return this.scopeWork.transcriptPending || 0;
+        },
+        transcriptDone() {
+            return this.scopeWork.transcriptDone || 0;
         },
         pendingCount() {
-            return this.scopeWork.pending || 0;
+            return this.isTranscriptJob ? this.transcriptPending : (this.scopeWork.pending || 0);
         },
         failedCount() {
             return this.scopeWork.failed || 0;
@@ -317,6 +327,9 @@ createApp({
             } finally {
                 this.confirm.busy = false;
             }
+        },
+        isTranscriptJobRow(job) {
+            return !!job && job.jobType === 'transcripts';
         },
         jobTypeName(id) {
             const type = this.jobTypes.find((item) => item.id === id);

@@ -21,7 +21,8 @@ public sealed record BookmarkRow(
     bool? DescriptionIsSuccess,
     long? DateAddedMilliseconds,
     string? DescriptionResultJson,
-    string? DescriptionErrorsJson);
+    string? DescriptionErrorsJson,
+    string? TranscriptStatus);
 
 /// <summary>
 /// One folder of the navigable tree: counters of its own level only, the children are loaded on

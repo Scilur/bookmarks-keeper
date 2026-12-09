@@ -1,6 +1,27 @@
 const { createApp } = Vue;
 
+const SPLIT_STORAGE_KEY = 'details.splitPercent';
+const SPLIT_DEFAULT = 58;
+
+function readSplitPercent() {
+    try {
+        const stored = Number(localStorage.getItem(SPLIT_STORAGE_KEY));
+        return Number.isFinite(stored) && stored >= 34 && stored <= 80 ? stored : SPLIT_DEFAULT;
+    } catch (error) {
+        return SPLIT_DEFAULT;
+    }
+}
+
+function saveSplitPercent(value) {
+    try {
+        localStorage.setItem(SPLIT_STORAGE_KEY, String(Math.round(value * 10) / 10));
+    } catch (error) {
+        // Private mode or a disabled storage: the width simply is not remembered.
+    }
+}
+
 createApp({
+    mixins: [window.linkViewerMixin],
     data() {
         const params = new URLSearchParams(window.location.search);
 
@@ -23,6 +44,8 @@ createApp({
             folderRows: [],
             folderLoading: false,
             folderLoaded: false,
+            splitPercent: readSplitPercent(),
+            resizing: false,
             confirm: { visible: false, title: '', message: '', busy: false },
             pendingDelete: null,
         };
@@ -48,7 +71,51 @@ createApp({
 
         await this.load();
     },
+    beforeUnmount() {
+        this.stopResize();
+    },
     methods: {
+        startResize(event) {
+            event.preventDefault();
+            this.resizing = true;
+            window.addEventListener('mousemove', this.onResizeMove);
+            window.addEventListener('mouseup', this.stopResize);
+            document.body.classList.add('resizing-split');
+        },
+        onResizeMove(event) {
+            const container = this.$refs.split;
+
+            if (!this.resizing || !container) {
+                return;
+            }
+
+            const rect = container.getBoundingClientRect();
+            if (rect.width <= 0) {
+                return;
+            }
+
+            const percent = ((event.clientX - rect.left) / rect.width) * 100;
+            this.splitPercent = Math.min(80, Math.max(34, percent));
+        },
+        stopResize() {
+            if (!this.resizing) {
+                return;
+            }
+
+            this.resizing = false;
+            window.removeEventListener('mousemove', this.onResizeMove);
+            window.removeEventListener('mouseup', this.stopResize);
+            document.body.classList.remove('resizing-split');
+            saveSplitPercent(this.splitPercent);
+        },
+        resetSplit() {
+            this.splitPercent = SPLIT_DEFAULT;
+            saveSplitPercent(this.splitPercent);
+        },
+        nudgeSplit(delta) {
+            this.splitPercent = Math.min(80, Math.max(34, this.splitPercent + delta));
+            saveSplitPercent(this.splitPercent);
+        },
         async load() {
             this.loading = true;
             this.error = null;
@@ -357,28 +424,6 @@ createApp({
 
             this.page = page;
             await this.load();
-        },
-        descriptionClass(row) {
-            if (!row || !row.descriptionStatus) {
-                return 'bg-secondary';
-            }
-
-            if (row.descriptionStatus !== 'Processed') {
-                return 'bg-warning text-dark';
-            }
-
-            return row.descriptionIsSuccess === true ? 'bg-success' : 'bg-danger';
-        },
-        pretty(value) {
-            if (!value) {
-                return '';
-            }
-
-            try {
-                return JSON.stringify(JSON.parse(value), null, 2);
-            } catch (error) {
-                return value;
-            }
         },
     },
 }).mount('#app');

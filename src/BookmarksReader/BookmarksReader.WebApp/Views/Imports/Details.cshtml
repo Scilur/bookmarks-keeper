@@ -24,8 +24,8 @@
 
     <div class="alert alert-danger" v-if="error">{{ error }}</div>
 
-    <div class="row g-3" v-if="isBookmarks">
-        <div class="col-12 col-xl-7">
+    <div class="links-split" v-if="isBookmarks" ref="split">
+        <div class="links-split-pane" v-bind:style="{ flex: '0 0 ' + splitPercent + '%' }">
             <div class="card shadow-sm h-100">
                 <div class="card-header bg-white d-flex align-items-center gap-2">
                     <input class="form-control form-control-sm me-auto" style="max-width: 320px;"
@@ -49,6 +49,8 @@
                                 <th>URL</th>
                                 <th>Folder</th>
                                 <th>Description</th>
+                                <th style="width: 120px;">Transcript</th>
+                                <th style="width: 90px;"></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -62,9 +64,18 @@
                                 <td>
                                     <span class="badge" v-bind:class="descriptionClass(row)">{{ row.descriptionStatus || 'none' }}</span>
                                 </td>
+                                <td>
+                                    <span class="badge" v-bind:class="transcriptClass(row)">
+                                        {{ transcriptLabel(row) }}
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-secondary"
+                                            v-on:click.stop="openViewer(row)">View</button>
+                                </td>
                             </tr>
                             <tr v-if="!loading && rows.length === 0">
-                                <td colspan="5" class="text-center text-muted py-4">Nothing found.</td>
+                                <td colspan="7" class="text-center text-muted py-4">Nothing found.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -82,7 +93,12 @@
             </div>
         </div>
 
-        <div class="col-12 col-xl-5">
+        <div class="links-split-handle" role="separator" aria-orientation="vertical" tabindex="0"
+             v-on:mousedown="startResize" v-on:dblclick="resetSplit"
+             v-on:keydown.left.prevent="nudgeSplit(-2)" v-on:keydown.right.prevent="nudgeSplit(2)"
+             title="Drag to resize; double-click to reset"></div>
+
+        <div class="links-split-pane links-split-pane-grow">
             <div class="card shadow-sm h-100">
                 <div class="card-header bg-white">Details</div>
                 <div class="card-body">
@@ -201,9 +217,11 @@
     </div>
 
     @await Html.PartialAsync("_ConfirmDelete")
+    @await Html.PartialAsync("_LinkViewer")
 </div>
 
 @section Scripts {
     <script>window.importCode = @Json.Serialize(Model);</script>
+    <script src="~/js/linkviewer.js" asp-append-version="true"></script>
     <script src="~/js/details.js" asp-append-version="true"></script>
 }

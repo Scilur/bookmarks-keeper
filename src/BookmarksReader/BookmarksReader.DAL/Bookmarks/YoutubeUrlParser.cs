@@ -1,4 +1,4 @@
-﻿namespace BookmarksReader.Services.Descriptions.Youtube;
+﻿namespace BookmarksReader.DAL.Bookmarks;
 
 /// <summary>
 /// Recognises links to a single YouTube video and extracts its identifier.

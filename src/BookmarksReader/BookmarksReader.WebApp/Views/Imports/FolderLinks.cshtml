@@ -36,22 +36,37 @@
                         <th>Title</th>
                         <th>URL</th>
                         <th style="width: 130px;">Description</th>
+                        <th style="width: 120px;">Transcript</th>
+                        <th style="width: 110px;"></th>
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="row in rows" v-bind:key="row.id">
+                    <tr v-for="row in rows" v-bind:key="row.id" class="row-clickable"
+                        v-on:click="openViewer(row)">
                         <td>{{ row.id }}</td>
                         <td class="text-truncate" style="max-width: 320px;">{{ row.title || '—' }}</td>
                         <td class="text-truncate text-muted" style="max-width: 420px;">
-                            <a v-if="row.url" v-bind:href="row.url" target="_blank" rel="noreferrer">{{ row.url }}</a>
+                            <a v-if="row.url" v-bind:href="row.url" target="_blank" rel="noreferrer"
+                               v-on:click.stop>{{ row.url }}</a>
                             <span v-else>—</span>
                         </td>
                         <td>
                             <span class="badge" v-bind:class="descriptionClass(row)">{{ row.descriptionStatus || 'none' }}</span>
                         </td>
+                        <td>
+                            <span class="badge" v-bind:class="transcriptClass(row)">
+                                {{ transcriptLabel(row) }}
+                            </span>
+                        </td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-secondary"
+                                    v-on:click.stop="openViewer(row)">
+                                View
+                            </button>
+                        </td>
                     </tr>
                     <tr v-if="!loading && rows.length === 0">
-                        <td colspan="4" class="text-center text-muted py-4">No links in this folder.</td>
+                        <td colspan="6" class="text-center text-muted py-4">No links in this folder.</td>
                     </tr>
                 </tbody>
             </table>
@@ -67,6 +82,8 @@
             </div>
         </div>
     </div>
+
+        @await Html.PartialAsync("_LinkViewer")
 </div>
 
 @section Scripts {
@@ -78,5 +95,6 @@
             path = Model.Path,
         });
     </script>
+    <script src="~/js/linkviewer.js" asp-append-version="true"></script>
     <script src="~/js/folderlinks.js" asp-append-version="true"></script>
 }

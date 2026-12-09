@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "Imports";
 }
 
@@ -13,37 +13,117 @@
     <div class="alert alert-danger" v-if="error">{{ error }}</div>
     <div class="alert alert-success py-2" v-if="uploadMessage">{{ uploadMessage }}</div>
 
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <h2 class="h6 text-uppercase text-muted mb-3">Upload a bookmarks JSON</h2>
-            <div class="row g-2">
-                <div class="col-12 col-md-5">
-                    <label class="form-label" for="upload-code">Import code</label>
-                    <input id="upload-code" class="form-control" v-model="code" placeholder="my-bookmarks" v-bind:disabled="fileLoading" />
-                </div>
-                <div class="col-12 col-md-5">
-                    <label class="form-label" for="upload-file">JSON file</label>
-                    <input id="upload-file" ref="file" type="file" accept=".json,application/json" class="form-control" v-bind:class="{ 'file-picker-loading': fileLoading }" v-on:click="beginFilePick" v-on:change="pickFile" v-on:cancel="cancelFilePick" />
-                </div>
-                <div class="col-12 col-md-2 d-flex align-items-end">
-                    <button class="btn btn-primary w-100" v-on:click="upload" v-bind:disabled="uploading || fileLoading">
-                        {{ uploading ? 'Uploading…' : 'Upload' }}
-                    </button>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-12 col-md-5 offset-md-5">
-                    <div class="form-text d-flex align-items-center gap-2" v-if="fileLoading">
-                        <span class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></span>
-                        <span>{{ fileName || 'Reading file name…' }}</span>
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white py-0">
+            <button class="btn btn-link collapse-toggle w-100 d-flex align-items-center justify-content-between text-decoration-none text-reset px-0 py-3"
+                    type="button" data-bs-toggle="collapse" data-bs-target="#upload-card"
+                    aria-expanded="false" aria-controls="upload-card">
+                <span class="h6 text-uppercase text-muted mb-0">Upload a bookmarks JSON</span>
+                <span class="collapse-caret text-muted" aria-hidden="true">&#9662;</span>
+            </button>
+        </div>
+        <div id="upload-card" class="collapse">
+            <div class="card-body pt-0">
+                <div class="row g-2">
+                    <div class="col-12 col-md-5">
+                        <label class="form-label" for="upload-code">Import code</label>
+                        <input id="upload-code" class="form-control" v-model="code" placeholder="my-bookmarks" v-bind:disabled="fileLoading" />
                     </div>
-                    <div class="form-text" v-else-if="fileName">{{ fileName }} · {{ formatSize(fileSize) }}</div>
-                    <div class="form-text" v-else>No file selected.</div>
+                    <div class="col-12 col-md-5">
+                        <label class="form-label" for="upload-file">JSON file</label>
+                        <input id="upload-file" ref="file" type="file" accept=".json,application/json" class="form-control" v-bind:class="{ 'file-picker-loading': fileLoading }" v-on:click="beginFilePick" v-on:change="pickFile" v-on:cancel="cancelFilePick" />
+                    </div>
+                    <div class="col-12 col-md-2 d-flex align-items-end">
+                        <button class="btn btn-primary w-100" v-on:click="upload" v-bind:disabled="uploading || fileLoading">
+                            {{ uploading ? 'Uploading…' : 'Upload' }}
+                        </button>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-12 col-md-5 offset-md-5">
+                        <div class="form-text d-flex align-items-center gap-2" v-if="fileLoading">
+                            <span class="spinner-border spinner-border-sm text-secondary" role="status" aria-hidden="true"></span>
+                            <span>{{ fileName || 'Reading file name…' }}</span>
+                        </div>
+                        <div class="form-text" v-else-if="fileName">{{ fileName }} · {{ formatSize(fileSize) }}</div>
+                        <div class="form-text" v-else>No file selected.</div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white py-0">
+            <button class="btn btn-link collapse-toggle w-100 d-flex align-items-center justify-content-between text-decoration-none text-reset px-0 py-3"
+                    type="button" data-bs-toggle="collapse" data-bs-target="#metadata-card"
+                    aria-expanded="false" aria-controls="metadata-card">
+                <span class="h6 text-uppercase text-muted mb-0">Export / import meta data</span>
+                <span class="collapse-caret text-muted" aria-hidden="true">&#9662;</span>
+            </button>
+        </div>
+        <div id="metadata-card" class="collapse">
+            <div class="card-body pt-0">
+                <p class="text-muted small mb-3">
+                    Descriptions and transcripts are exchanged as separate files. Every entry keeps the moment
+                    it was collected, so importing an older file never replaces a newer record.
+                </p>
+
+                <div class="row g-2 align-items-end mb-3">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label" for="metadata-scope">Export scope</label>
+                        <select id="metadata-scope" class="form-select" v-model="metadataScope" v-bind:disabled="exportingPart !== null">
+                            <option value="ALL">All imports</option>
+                            <option v-for="item in imports" v-bind:key="item.id" v-bind:value="item.code">{{ item.code }}</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-12 col-lg-6">
+                        <div class="border rounded p-3 h-100 d-flex flex-column">
+                            <h3 class="h6 text-uppercase text-muted">Descriptions</h3>
+                            <button class="btn btn-outline-primary w-100" v-on:click="exportMetadata('descriptions')"
+                                    v-bind:disabled="exportingPart !== null">
+                                {{ exportingPart === 'descriptions' ? 'Exporting…' : 'Export descriptions' }}
+                            </button>
+                            <hr class="my-3" />
+                            <label class="form-label" for="metadata-descriptions-file">Descriptions JSON</label>
+                            <input id="metadata-descriptions-file" ref="descriptionFileInput" type="file" accept=".json,application/json"
+                                   class="form-control" v-on:change="pickMetadataFile($event, 'descriptions')"
+                                   v-bind:disabled="importingPart !== null" />
+                            <div class="form-text" style="min-height: 1.25rem;">{{ metadataFiles.descriptions.name }}</div>
+                            <button class="btn btn-primary w-100 mt-2" v-on:click="importMetadata('descriptions')"
+                                    v-bind:disabled="importingPart !== null || !metadataFiles.descriptions.file">
+                                {{ importingPart === 'descriptions' ? 'Importing…' : 'Import descriptions' }}
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-6">
+                        <div class="border rounded p-3 h-100 d-flex flex-column">
+                            <h3 class="h6 text-uppercase text-muted">Transcripts</h3>
+                            <button class="btn btn-outline-primary w-100" v-on:click="exportMetadata('transcripts')"
+                                    v-bind:disabled="exportingPart !== null">
+                                {{ exportingPart === 'transcripts' ? 'Exporting…' : 'Export transcripts' }}
+                            </button>
+                            <hr class="my-3" />
+                            <label class="form-label" for="metadata-transcripts-file">Transcripts JSON</label>
+                            <input id="metadata-transcripts-file" ref="transcriptFileInput" type="file" accept=".json,application/json"
+                                   class="form-control" v-on:change="pickMetadataFile($event, 'transcripts')"
+                                   v-bind:disabled="importingPart !== null" />
+                            <div class="form-text" style="min-height: 1.25rem;">{{ metadataFiles.transcripts.name }}</div>
+                            <button class="btn btn-primary w-100 mt-2" v-on:click="importMetadata('transcripts')"
+                                    v-bind:disabled="importingPart !== null || !metadataFiles.transcripts.file">
+                                {{ importingPart === 'transcripts' ? 'Importing…' : 'Import transcripts' }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-success py-2 mt-3 mb-0" v-if="metadataMessage">{{ metadataMessage }}</div>
+            </div>
+        </div>
+    </div>
     <div class="card shadow-sm">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">

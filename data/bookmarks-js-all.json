@@ -1,0 +1,1674 @@
+[
+  {
+    "children": [
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1549387824541,
+                                "id": "1546",
+                                "index": 0,
+                                "parentId": "1545",
+                                "syncing": true,
+                                "title": "Курс лекций по JavaScript и Node.js в КПИ",
+                                "url": "https://habr.com/ru/post/434686/"
+                              }
+                            ],
+                            "dateAdded": 1599176382725,
+                            "dateGroupModified": 1599176382725,
+                            "id": "1545",
+                            "index": 0,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "COURCES"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1743090342838,
+                                "id": "1548",
+                                "index": 0,
+                                "parentId": "1547",
+                                "syncing": true,
+                                "title": "MutationObserver - Web APIs | MDN",
+                                "url": "https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver"
+                              }
+                            ],
+                            "dateAdded": 1743090294472,
+                            "dateGroupModified": 1743090342838,
+                            "id": "1547",
+                            "index": 1,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "LIBS"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "dateAdded": 1737293164223,
+                                    "id": "1551",
+                                    "index": 0,
+                                    "parentId": "1550",
+                                    "syncing": true,
+                                    "title": "(1591) Практическое введение в Prisma - Makar Stetsenko | Prisma Day 2021 - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=cNSaIxegYaw"
+                                  },
+                                  {
+                                    "dateAdded": 1737293221347,
+                                    "id": "1552",
+                                    "index": 1,
+                                    "parentId": "1550",
+                                    "syncing": true,
+                                    "title": "(1591) Prisma - лучшая ORM для Node.js - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=YoSl5sx-uUU"
+                                  },
+                                  {
+                                    "dateAdded": 1737307193255,
+                                    "id": "1553",
+                                    "index": 2,
+                                    "parentId": "1550",
+                                    "syncing": true,
+                                    "title": "Sequelize | Feature-rich ORM for modern TypeScript & JavaScript",
+                                    "url": "https://sequelize.org/"
+                                  }
+                                ],
+                                "dateAdded": 1737293085978,
+                                "dateGroupModified": 1737307193255,
+                                "id": "1550",
+                                "index": 0,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "DB"
+                              },
+                              {
+                                "dateAdded": 1706661888554,
+                                "dateLastUsed": 1733269343770,
+                                "id": "1554",
+                                "index": 1,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(3712) #1 Уроки Node.js - Как установить Node.js и начать работать с Node.js - YouTube",
+                                "url": "https://www.youtube.com/watch?v=II_kZ8Pp0g0&list=PLuY6eeDuleIOmCbpBUPDIdkNqn9XSnhsG"
+                              },
+                              {
+                                "dateAdded": 1709507870495,
+                                "id": "1555",
+                                "index": 2,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(4140) Serverless Node.js Tutorial – Neon Serverless Postgres, AWS Lambda, Next.js, Vercel - YouTube",
+                                "url": "https://www.youtube.com/watch?v=cxgAN7T3rq8"
+                              },
+                              {
+                                "dateAdded": 1709508808701,
+                                "id": "1556",
+                                "index": 3,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(4140) Build a File Storage App with Role Based Authorization (Next.js, Shadcn, Typescript) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=27hMNWcsa-Y"
+                              },
+                              {
+                                "dateAdded": 1719932383944,
+                                "id": "1557",
+                                "index": 4,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(5762) 💡 JavaScript собеседование: вопросы по асинхронному программированию - YouTube",
+                                "url": "https://www.youtube.com/watch?v=LGOEwiuuWzk"
+                              },
+                              {
+                                "dateAdded": 1719932408454,
+                                "id": "1558",
+                                "index": 5,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "GitHub - tshemsedinov/Async-Interview-Questions: Asynchronous programming Interview Questions",
+                                "url": "https://github.com/tshemsedinov/Async-Interview-Questions"
+                              },
+                              {
+                                "dateAdded": 1719932433726,
+                                "id": "1559",
+                                "index": 6,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "GitHub - tshemsedinov/NodeJS-Interview-Questions: NodeJS ✨🐢🚀✨ вопросы для собеседований",
+                                "url": "https://github.com/tshemsedinov/NodeJS-Interview-Questions"
+                              },
+                              {
+                                "dateAdded": 1719932447628,
+                                "id": "1560",
+                                "index": 7,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "Index/Courses/NodeJS.md at master · HowProgrammingWorks/Index · GitHub",
+                                "url": "https://github.com/HowProgrammingWorks/Index/blob/master/Courses/NodeJS.md"
+                              },
+                              {
+                                "dateAdded": 1719932463684,
+                                "id": "1561",
+                                "index": 8,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "Index/Courses/Asynchronous.md at master · HowProgrammingWorks/Index · GitHub",
+                                "url": "https://github.com/HowProgrammingWorks/Index/blob/master/Courses/Asynchronous.md"
+                              },
+                              {
+                                "dateAdded": 1727038299650,
+                                "id": "1562",
+                                "index": 9,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(6852) ExpressJS Быстрый Курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=9EtkpCzqZu0"
+                              },
+                              {
+                                "dateAdded": 1730818786083,
+                                "id": "1563",
+                                "index": 10,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(112) NodeJS. Полный курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=nu4PiyjAmAE"
+                              },
+                              {
+                                "dateAdded": 1735420085584,
+                                "id": "1564",
+                                "index": 11,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "NodeJs Express EJS Layouts and Partials - Raddy",
+                                "url": "https://raddy.dev/blog/nodejs-express-layouts-and-partials/"
+                              },
+                              {
+                                "dateAdded": 1735420144802,
+                                "id": "1565",
+                                "index": 12,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(1215) 1. Introduction to Nodejs JavaScript runtime environment. What is Nodejs and why we use it - NodeJS - YouTube",
+                                "url": "https://www.youtube.com/watch?v=eHpetRB8qTw&list=PL_euSNU_eLbdf5XbrFl-nOw6-7ZtT27Bn"
+                              },
+                              {
+                                "dateAdded": 1735420198597,
+                                "id": "1566",
+                                "index": 13,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(1130) Полный Full Stack курс ReactJS + NodeJS для начинающих за 4 часа! (MongoDB, Express, React, NodeJS) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=GQ_pTmcXNrQ&t=1s"
+                              },
+                              {
+                                "dateAdded": 1735426794283,
+                                "id": "1567",
+                                "index": 14,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "!!! (1098) Полный курс по Next js - Изучи Nextjs за 2 часа! | React SSR +таймкоды - YouTube",
+                                "url": "https://www.youtube.com/watch?v=g1mPqu7u39o"
+                              },
+                              {
+                                "dateAdded": 1735991929903,
+                                "id": "1568",
+                                "index": 15,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(1307) ПОЛНЫЙ КУРС NEST JS за 3 часа - С НУЛЯ до ПРОФИ! - YouTube",
+                                "url": "https://www.youtube.com/watch?v=gqC0IZVAlsk"
+                              },
+                              {
+                                "dateAdded": 1737290785664,
+                                "id": "1569",
+                                "index": 16,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(1591) JWT Authentication in Node.JS with Refresh Token | MongoDB | Redis - For Beginners Full Detailed 🚀 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=E7INRhMTsX0"
+                              },
+                              {
+                                "dateAdded": 1737291861326,
+                                "id": "1570",
+                                "index": 17,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(1591) Web app TELEGRAM Бот на node js и React. Интернет магазин и форма обратной связи в телеграмм боте - YouTube",
+                                "url": "https://www.youtube.com/watch?v=MzO-0IYkZMU"
+                              },
+                              {
+                                "dateAdded": 1737292137864,
+                                "id": "1571",
+                                "index": 18,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(1444) Продвинутая JWT авторизация на React и Node js. Access, refresh, активация по почте - YouTube",
+                                "url": "https://www.youtube.com/watch?v=fN25fMQZ2v0"
+                              },
+                              {
+                                "dateAdded": 1737306549612,
+                                "id": "1572",
+                                "index": 19,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(1594) JWT Authentication | Node JS and Express tutorials for Beginners - YouTube",
+                                "url": "https://www.youtube.com/watch?v=favjC6EKFgw"
+                              },
+                              {
+                                "dateAdded": 1737306628560,
+                                "id": "1573",
+                                "index": 20,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(1594) JWT Authentication Tutorial With Express & MongoDB | Rest API Project | Node.js for Beginners #10 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=ICMnoKxlYYg"
+                              },
+                              {
+                                "dateAdded": 1768150465893,
+                                "id": "1574",
+                                "index": 21,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(7959) Node.js мастер-класс: Продвинутый backend за 12 часов - YouTube",
+                                "url": "https://www.youtube.com/playlist?list=PLrxcg_8NjP7oS4T2iEyOJHBguKfCmPf-H"
+                              },
+                              {
+                                "dateAdded": 1789057486863,
+                                "id": "45488",
+                                "index": 22,
+                                "parentId": "1549",
+                                "syncing": true,
+                                "title": "(921) Уроки Node JS для начинающих / Изучение Node JS и Express JS - YouTube",
+                                "url": "https://www.youtube.com/playlist?list=PLDyJYA6aTY1loAdIkiCun_Cz5nnWEF1WW"
+                              }
+                            ],
+                            "dateAdded": 1706661866994,
+                            "dateGroupModified": 1789057486863,
+                            "id": "1549",
+                            "index": 2,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "Node.JS"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "dateAdded": 1702836568110,
+                                    "id": "1577",
+                                    "index": 0,
+                                    "parentId": "1576",
+                                    "syncing": true,
+                                    "title": "(3213) 8.7 – RxJS – Методы объединения (Часть 2) - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=sBFSqWDmbiM"
+                                  },
+                                  {
+                                    "dateAdded": 1702836582278,
+                                    "id": "1578",
+                                    "index": 1,
+                                    "parentId": "1576",
+                                    "syncing": true,
+                                    "title": "(3213) RxJs Теория: Observable, Observer, Subscription, Pipe - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=5iIlWkWzsAE&list=PL4rYLeYunVf0aGMDMtL2a6Qe9_haMv6t7"
+                                  }
+                                ],
+                                "dateAdded": 1702836528366,
+                                "dateGroupModified": 1702836582278,
+                                "id": "1576",
+                                "index": 0,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "RXJS"
+                              },
+                              {
+                                "dateAdded": 1702831262044,
+                                "id": "1579",
+                                "index": 1,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "How to pass data between a child component and parent component using shared service in Angular | by Sameer Gurung | Fuzzy Code | Medium",
+                                "url": "https://medium.com/fuzzy-code/how-to-pass-data-from-a-child-to-parent-component-using-shared-service-in-angular-7459b990db50"
+                              },
+                              {
+                                "dateAdded": 1702836371844,
+                                "id": "1580",
+                                "index": 2,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(3213) Angular 13: Онлайн магазин с нуля Material UI + RxJS + API - YouTube",
+                                "url": "https://www.youtube.com/watch?v=gmF3i2WAP-Y&t=1s"
+                              },
+                              {
+                                "dateAdded": 1702836429236,
+                                "id": "1581",
+                                "index": 3,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(3213) MoscowJS 42 – RxJS по косточкам – Андрей Алексеев - YouTube",
+                                "url": "https://www.youtube.com/watch?v=3rEDHnqn-Cw"
+                              },
+                              {
+                                "dateAdded": 1702836469010,
+                                "id": "1582",
+                                "index": 4,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(3204) 5.5 Скринкаст по Angular – Маршрутизатор – События роутера - YouTube",
+                                "url": "https://www.youtube.com/watch?v=XeOGyV-1CgA&list=PLDyvV36pndZF-vwsVB48ivZyNJ4ETBKNY&index=30"
+                              },
+                              {
+                                "dateAdded": 1702836488432,
+                                "id": "1583",
+                                "index": 5,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "Card | Angular Material",
+                                "url": "https://material.angular.io/components/card/overview"
+                              },
+                              {
+                                "dateAdded": 1702836504655,
+                                "id": "1584",
+                                "index": 6,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "Reactive Forms ⚡️ Angular с примерами кода",
+                                "url": "https://angdev.ru/archive/webdraftt/forms/reactive/"
+                              },
+                              {
+                                "dateAdded": 1702845965397,
+                                "id": "1585",
+                                "index": 7,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(3213) Создаем Telegram Mini App на Angular 17. С нуля до продакшн деплоя - YouTube",
+                                "url": "https://www.youtube.com/watch?v=hf2FID-mH3s"
+                              },
+                              {
+                                "dateAdded": 1719673127263,
+                                "id": "1586",
+                                "index": 8,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(5725) Angular Unit Testing Course - All That You Need to Know About Testing - YouTube",
+                                "url": "https://www.youtube.com/watch?v=bv9z_UfSqgM"
+                              },
+                              {
+                                "dateAdded": 1719696864784,
+                                "id": "1587",
+                                "index": 9,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(5728) Ecommerce App with Angular | Angular 17 Project | Admin Application - YouTube",
+                                "url": "https://www.youtube.com/watch?v=hejR2GfFXiA"
+                              },
+                              {
+                                "dateAdded": 1551475916872,
+                                "id": "1588",
+                                "index": 10,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "Welcome: Building Applications with Angular, ASP.NET Core, and Entity Framework Core",
+                                "url": "https://www.linkedin.com/learning/building-applications-with-angular-asp-dot-net-core-and-entity-framework-core/welcome"
+                              },
+                              {
+                                "dateAdded": 1704563941558,
+                                "id": "1589",
+                                "index": 11,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(3448) Angular 13: Онлайн магазин с нуля Material UI + RxJS + API - YouTube",
+                                "url": "https://www.youtube.com/watch?v=gmF3i2WAP-Y&t=1s"
+                              },
+                              {
+                                "dateAdded": 1704563972092,
+                                "id": "1590",
+                                "index": 12,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(3448) 5.5 Скринкаст по Angular – Маршрутизатор – События роутера - YouTube",
+                                "url": "https://www.youtube.com/watch?v=XeOGyV-1CgA&list=PLDyvV36pndZF-vwsVB48ivZyNJ4ETBKNY&index=32"
+                              },
+                              {
+                                "dateAdded": 1726515472219,
+                                "id": "1591",
+                                "index": 13,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(6763) Курс тестирования Angular приложений ➤ Учимся писать Unit-тесты - YouTube",
+                                "url": "https://www.youtube.com/watch?v=zksM-YSw6kw"
+                              },
+                              {
+                                "dateAdded": 1726515719383,
+                                "id": "1592",
+                                "index": 14,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(6763) Курс тестирования Angular приложений ➤ Учимся писать Unit-тесты - YouTube",
+                                "url": "https://www.youtube.com/watch?v=zksM-YSw6kw"
+                              },
+                              {
+                                "dateAdded": 1769553303852,
+                                "id": "1593",
+                                "index": 15,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(8191) Angular 18 Asp.net 8 Digital Shop - Stripe Payment- Full Tutorial - YouTube",
+                                "url": "https://www.youtube.com/watch?v=-6XCC2vZYho"
+                              },
+                              {
+                                "dateAdded": 1789597848774,
+                                "id": "45519",
+                                "index": 16,
+                                "parentId": "1575",
+                                "syncing": true,
+                                "title": "(1026) The Angular 22 Course You've Been Waiting For: Part 2 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=9Z-ugRAdFvI"
+                              }
+                            ],
+                            "dateAdded": 1702831241529,
+                            "dateGroupModified": 1789597848774,
+                            "id": "1575",
+                            "index": 3,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "Angular"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1704326924651,
+                                "id": "1595",
+                                "index": 0,
+                                "parentId": "1594",
+                                "syncing": true,
+                                "title": "(3419) Vue 3 для начинающих / Разработка интернет-магазина Vue Sneakers - YouTube",
+                                "url": "https://www.youtube.com/watch?v=U_-Ht_v-oAs"
+                              },
+                              {
+                                "dateAdded": 1706661906734,
+                                "id": "1596",
+                                "index": 1,
+                                "parentId": "1594",
+                                "syncing": true,
+                                "title": "(3712) #1 Установка и подключение Vue.js, изучаем основы фреймворка Vue.js - YouTube",
+                                "url": "https://www.youtube.com/watch?v=5wUj3NCgf18&list=PLuY6eeDuleIMF7YOwVEcKLYXEtRUggRuB"
+                              },
+                              {
+                                "dateAdded": 1729591174886,
+                                "id": "1597",
+                                "index": 2,
+                                "parentId": "1594",
+                                "syncing": true,
+                                "title": "Vite - Подробный урок для начинающих - YouTube",
+                                "url": "https://www.youtube.com/watch?v=UTBqqUgvVGI"
+                              },
+                              {
+                                "dateAdded": 1789057288496,
+                                "id": "45481",
+                                "index": 3,
+                                "parentId": "1594",
+                                "syncing": true,
+                                "title": "(921) Уроки Vue JS для начинающих / Изучаем VueJS с нуля - YouTube",
+                                "url": "https://www.youtube.com/playlist?list=PLDyJYA6aTY1lwiVmcFFb7g0dRehAXmWUn"
+                              },
+                              {
+                                "dateAdded": 1789641103545,
+                                "id": "45523",
+                                "index": 4,
+                                "parentId": "1594",
+                                "syncing": true,
+                                "title": "(1034) Vue 3 для начинающих / Разработка интернет-магазина Vue Sneakers - YouTube",
+                                "url": "https://www.youtube.com/watch?v=U_-Ht_v-oAs"
+                              }
+                            ],
+                            "dateAdded": 1704326899432,
+                            "dateGroupModified": 1789641103545,
+                            "id": "1594",
+                            "index": 4,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "Vue JS"
+                          },
+                          {
+                            "children": [
+                              {
+                                "children": [
+                                  {
+                                    "dateAdded": 1706103382331,
+                                    "id": "1600",
+                                    "index": 0,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(3644) React Native для начинающих за 2 часа [2022] ! Мобильное приложение на JavaScript - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=K-aD8ClG1FQ"
+                                  },
+                                  {
+                                    "dateAdded": 1706103392911,
+                                    "id": "1601",
+                                    "index": 1,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(3644) Изучение React Native / Урок #1 – Разработка мобильного приложения на JavaScript - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=j9nVVIq9eSQ&list=PL0lO_mIqDDFWPVIWdB7tjU5aznqXAXvLL"
+                                  },
+                                  {
+                                    "dateAdded": 1706103405549,
+                                    "id": "1602",
+                                    "index": 2,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(3644) React Native для начинающих за 3 часа 2023! NFT-Магазин на JavaScript #react - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=ARb_NCdkIdQ"
+                                  },
+                                  {
+                                    "dateAdded": 1706103418415,
+                                    "id": "1603",
+                                    "index": 3,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(3644) НОВАЯ НЕДЕЛЯ СТРИМОВ! Мобильное приложение с нуля до публикации в AppStore на React Native | День 1 - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=J31ARfj9rlI&list=PLXkonRjGXZwyi8jRMqb9qTJxvw-BHjL4T"
+                                  },
+                                  {
+                                    "dateAdded": 1706103431928,
+                                    "id": "1604",
+                                    "index": 4,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(3644) Курс React Native. Пишем Мобильное Приложение на JavaScript - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=7KwtXNoYQEY"
+                                  },
+                                  {
+                                    "dateAdded": 1706103443464,
+                                    "id": "1605",
+                                    "index": 5,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(3644) Уроки React JS с нуля / #1 – React JS для начинающих. Что это? - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=tfn-59fbNMQ&list=PLDyJYA6aTY1lpbNh66kFpF62QpJyzliT2"
+                                  },
+                                  {
+                                    "dateAdded": 1706103459138,
+                                    "id": "1606",
+                                    "index": 6,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(3644) 📱 Build a Coffee Shop App using React Native ☕| Beginner | 2023 - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=W1Co2M-gsQE"
+                                  },
+                                  {
+                                    "dateAdded": 1706103472007,
+                                    "id": "1607",
+                                    "index": 7,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(3644) C чего начать учить React Native? - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=o8H-jcFtm5Q&list=PLth6QPteH5guFUwQj1iCdu-SOZ7O5KCz4"
+                                  },
+                                  {
+                                    "dateAdded": 1768150667755,
+                                    "id": "1608",
+                                    "index": 8,
+                                    "parentId": "1599",
+                                    "syncing": true,
+                                    "title": "(7959) Как Создать Мобильное Приложение на React Native с Expo Router? - YouTube",
+                                    "url": "https://www.youtube.com/playlist?list=PLrxcg_8NjP7ql5PmkkKm-wEzT_8q_bhqi"
+                                  }
+                                ],
+                                "dateAdded": 1706103354413,
+                                "dateGroupModified": 1768150667755,
+                                "id": "1599",
+                                "index": 0,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "React Native"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "dateAdded": 1727037326503,
+                                    "id": "1610",
+                                    "index": 0,
+                                    "parentId": "1609",
+                                    "syncing": true,
+                                    "title": "(6853) MERN Stack Employee Management System – Project Overview & File Structure (Part 1) - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=P_L-06VRcBI&list=PLnZgHKyxHOEBDDNhEhcx6SJBMa_uqfWcM"
+                                  },
+                                  {
+                                    "dateAdded": 1727038262207,
+                                    "id": "1611",
+                                    "index": 1,
+                                    "parentId": "1609",
+                                    "syncing": true,
+                                    "title": "(6852) Создайте Fullstack-приложение за 3 часа с помощью React и NodeJS: MERN - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=ivDjWYcKDZI"
+                                  },
+                                  {
+                                    "dateAdded": 1727038711901,
+                                    "id": "1612",
+                                    "index": 2,
+                                    "parentId": "1609",
+                                    "syncing": true,
+                                    "title": "(6853) Build a Nextjs Project Management App & Deploy on AWS | Cognito, EC2, Node, RDS, Postgres, Tailwind - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=KAV8vo7hGAo"
+                                  },
+                                  {
+                                    "dateAdded": 1735423519708,
+                                    "id": "1613",
+                                    "index": 3,
+                                    "parentId": "1609",
+                                    "syncing": true,
+                                    "title": "(1215) Build a COMPLETE Fullstack Responsive MERN App with Auth, Likes, Dark Mode | React, MongoDB, MUI - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=K8YELRmUb5o"
+                                  }
+                                ],
+                                "dateAdded": 1727037274261,
+                                "dateGroupModified": 1735423519708,
+                                "id": "1609",
+                                "index": 1,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "MERN"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "dateAdded": 1724498535219,
+                                    "id": "1615",
+                                    "index": 0,
+                                    "parentId": "1614",
+                                    "syncing": true,
+                                    "title": "useHooks – The React Hooks Library",
+                                    "url": "https://usehooks.com/"
+                                  }
+                                ],
+                                "dateAdded": 1724498488766,
+                                "dateGroupModified": 1724498535219,
+                                "id": "1614",
+                                "index": 2,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "LIBS"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "dateAdded": 1727181293517,
+                                    "id": "1617",
+                                    "index": 0,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "React Forms",
+                                    "url": "https://www.w3schools.com/react/react_forms.asp"
+                                  },
+                                  {
+                                    "dateAdded": 1727181812756,
+                                    "id": "1618",
+                                    "index": 1,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "Working with forms in React | by Hassan Djirdeh | Medium",
+                                    "url": "https://medium.com/@hassan.djirdeh/working-with-forms-in-react-9808f8da8cf3"
+                                  },
+                                  {
+                                    "dateAdded": 1727181854857,
+                                    "id": "1619",
+                                    "index": 2,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "React Select",
+                                    "url": "https://react-select.com/home"
+                                  },
+                                  {
+                                    "dateAdded": 1727181879953,
+                                    "id": "1620",
+                                    "index": 3,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "How to create a React Checkbox",
+                                    "url": "https://www.robinwieruch.de/react-checkbox/"
+                                  },
+                                  {
+                                    "dateAdded": 1727181903631,
+                                    "id": "1621",
+                                    "index": 4,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "How to use Checkboxes in ReactJS?",
+                                    "url": "https://www.tutorialspoint.com/how-to-use-checkboxes-in-reactjs"
+                                  },
+                                  {
+                                    "dateAdded": 1727181919151,
+                                    "id": "1622",
+                                    "index": 5,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "Tailwind CSS Components - Tailwind UI",
+                                    "url": "https://tailwindui.com/components"
+                                  },
+                                  {
+                                    "dateAdded": 1727181949052,
+                                    "id": "1623",
+                                    "index": 6,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "Breadcrumbs | React Bootstrap",
+                                    "url": "https://react-bootstrap.netlify.app/docs/components/breadcrumb/"
+                                  },
+                                  {
+                                    "dateAdded": 1735418943594,
+                                    "id": "1624",
+                                    "index": 7,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "(1215) Работа с формами в React: Formik, React Hook Form (хуки) или... - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=KJ1V_Se9gDg"
+                                  },
+                                  {
+                                    "dateAdded": 1735418956342,
+                                    "id": "1625",
+                                    "index": 8,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "(1215) React Hook Form - Создание React формы с валидацией - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=lWDIoU0r6cE"
+                                  },
+                                  {
+                                    "dateAdded": 1735418971761,
+                                    "id": "1626",
+                                    "index": 9,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "(1215) Redux form - теория и практика в codepen - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=GsVbRep06jw"
+                                  },
+                                  {
+                                    "dateAdded": 1735418989251,
+                                    "id": "1627",
+                                    "index": 10,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "(1215) React, работай с формами как Senior developer. - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=ZLSsaPe4Fng"
+                                  },
+                                  {
+                                    "dateAdded": 1735419009666,
+                                    "id": "1628",
+                                    "index": 11,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "(1215) Работа с формами в React'e (от простого к сложному) - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=jdl23u9GjQE&t=3s"
+                                  },
+                                  {
+                                    "dateAdded": 1735419024699,
+                                    "id": "1629",
+                                    "index": 12,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "(1215) Валидация форм на React JS. Простая валидация. Урок 1. - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=WADswtZB-qg"
+                                  },
+                                  {
+                                    "dateAdded": 1735419044592,
+                                    "id": "1630",
+                                    "index": 13,
+                                    "parentId": "1616",
+                                    "syncing": true,
+                                    "title": "(1215) Курс React Hook Form за 40 минут! RED Course - YouTube",
+                                    "url": "https://www.youtube.com/watch?v=HINcYkdFKHY"
+                                  }
+                                ],
+                                "dateAdded": 1727181258376,
+                                "dateGroupModified": 1735419044592,
+                                "id": "1616",
+                                "index": 3,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "Forms"
+                              },
+                              {
+                                "children": [
+                                  {
+                                    "dateAdded": 1727182045091,
+                                    "id": "1632",
+                                    "index": 0,
+                                    "parentId": "1631",
+                                    "syncing": true,
+                                    "title": "Building a React Redux Application with API Integration: A Step-by-Step Guide | by Rahul Kaklotar | Medium",
+                                    "url": "https://medium.com/@kaklotarrahul79/building-a-react-redux-application-with-api-integration-a-step-by-step-guide-cf823c6622ff"
+                                  }
+                                ],
+                                "dateAdded": 1727182005562,
+                                "dateGroupModified": 1727182045091,
+                                "id": "1631",
+                                "index": 4,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "Redux"
+                              },
+                              {
+                                "dateAdded": 1724499060651,
+                                "id": "1633",
+                                "index": 5,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6469) Build Nextjs Inventory Management Dashboard & Deploy on AWS | Postgres, Node, Tailwind, EC2, RDS, S3 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=ddKQ8sZo_v8"
+                              },
+                              {
+                                "dateAdded": 1724500438778,
+                                "id": "1634",
+                                "index": 6,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6469) Современный React - с Нуля за 7 Часов | Ускоренный Курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=4nPG885MI-Q&t=20932s"
+                              },
+                              {
+                                "dateAdded": 1724500216846,
+                                "id": "1635",
+                                "index": 7,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6469) React JS c Нуля - Курс для начинающих БЕЗ ВОДЫ [2024] - YouTube",
+                                "url": "https://www.youtube.com/watch?v=kz23xxukY5s"
+                              },
+                              {
+                                "dateAdded": 1704240706784,
+                                "id": "1636",
+                                "index": 8,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(3408) React JS фундаментальный курс от А до Я - YouTube",
+                                "url": "https://www.youtube.com/watch?v=GNrdg3PzpJQ"
+                              },
+                              {
+                                "dateAdded": 1704240819302,
+                                "id": "1637",
+                                "index": 9,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(3408) 1 - Redux: Единое не меняемое дерево состояния (на русском) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=M8yWTkPelAk&list=PLIzCCDlpyWKBv5yPblAhVb7B7Be6JV6QK"
+                              },
+                              {
+                                "dateAdded": 1704240913389,
+                                "id": "1638",
+                                "index": 10,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(3408) React мемоизация - useCallback, useMemo, memo - YouTube",
+                                "url": "https://www.youtube.com/watch?v=F-wCOhEO8eI"
+                              },
+                              {
+                                "dateAdded": 1704581256883,
+                                "id": "1639",
+                                "index": 11,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(3449) React Reconciliation - YouTube",
+                                "url": "https://www.youtube.com/watch?v=A0W2n2azH5s&list=PLz_dGYmQRrr-g02jHDzuu-6VlOt8-8Uu5"
+                              },
+                              {
+                                "dateAdded": 1704581318976,
+                                "id": "1640",
+                                "index": 12,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(3449) #1 О Курсе - ReactJS Полный курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=PxFbHn4FWjQ&list=PLMlifxDLpB1CAtLxKmIE5FfGZkNx5K5XX"
+                              },
+                              {
+                                "dateAdded": 1706020750368,
+                                "id": "1641",
+                                "index": 13,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(3632) ReactJS Components Life-Cycle Tutorial | React Tutorial for Beginners | Edureka Rewind - YouTube",
+                                "url": "https://www.youtube.com/watch?v=ilmi2yWMVU0"
+                              },
+                              {
+                                "dateAdded": 1709508887428,
+                                "id": "1642",
+                                "index": 14,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(4140) Build 25 React Projects – Tutorial - YouTube",
+                                "url": "https://www.youtube.com/watch?v=5ZdHfJVAY-s"
+                              },
+                              {
+                                "dateAdded": 1711222875848,
+                                "id": "1643",
+                                "index": 15,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(4417) Task Manager Coding Project Tutorial – Next.js, React, Prisma, MongoDB - YouTube",
+                                "url": "https://www.youtube.com/watch?v=OHvfgaDl-yY"
+                              },
+                              {
+                                "dateAdded": 1722627361580,
+                                "id": "1644",
+                                "index": 16,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6163) React JS Быстрый Курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=xJZa2_aldDs"
+                              },
+                              {
+                                "dateAdded": 1724421438138,
+                                "id": "1645",
+                                "index": 17,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6457) React JS Быстрый Курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=xJZa2_aldDs&list=PLqKQF2ojwm3lrzkYrqnxh6qywB99dCyCt"
+                              },
+                              {
+                                "dateAdded": 1724499435335,
+                                "id": "1646",
+                                "index": 18,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6469) Хуки мемоизации больше не нужны. React обзавёлся компилятором - YouTube",
+                                "url": "https://www.youtube.com/watch?v=-3toF-B2lEk"
+                              },
+                              {
+                                "dateAdded": 1724499708652,
+                                "id": "1647",
+                                "index": 19,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6469) Redux Полный Курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=YdYyYMFPa44"
+                              },
+                              {
+                                "dateAdded": 1725787679130,
+                                "id": "1648",
+                                "index": 20,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6659) How To Make Doctor Appointment Booking Website In React JS | Appointment Booking React JS Project - YouTube",
+                                "url": "https://www.youtube.com/watch?v=C3U1RforbH4"
+                              },
+                              {
+                                "dateAdded": 1725900739002,
+                                "id": "1649",
+                                "index": 21,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6676) 🍕 NextPizza / Разработка FullStack интернет-магазина (клон ДодоПиццы) [NextJS, TS, Prisma, NextAuth] - YouTube",
+                                "url": "https://www.youtube.com/watch?v=GUwizGbY4cc"
+                              },
+                              {
+                                "dateAdded": 1726515526001,
+                                "id": "1650",
+                                "index": 22,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6763) React JS для начинающих: Создайте свое приложение - YouTube",
+                                "url": "https://www.youtube.com/watch?v=S4HOy6yTclU"
+                              },
+                              {
+                                "dateAdded": 1726515643361,
+                                "id": "1651",
+                                "index": 23,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6763) SaaS Website Builder, Project Management And Dashboard: Nextjs14, Bun, Stripe Connect, Prisma, MySQL - YouTube",
+                                "url": "https://www.youtube.com/watch?v=6omuUOZcWL0"
+                              },
+                              {
+                                "dateAdded": 1726516009126,
+                                "id": "1652",
+                                "index": 24,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6763) Разработай 6 проектов на ReactJS (для начинающих) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=eS0GL73tkmw&t=2521s"
+                              },
+                              {
+                                "dateAdded": 1726516047853,
+                                "id": "1653",
+                                "index": 25,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6763) 20 REACT ХУКОВ за 1 ЧАС + Custom хуки // React для начинающих - YouTube",
+                                "url": "https://www.youtube.com/watch?v=8VyTTcT_EwY"
+                              },
+                              {
+                                "dateAdded": 1726516138448,
+                                "id": "1654",
+                                "index": 26,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6763) Build a Complete SaaS Platform with Next.js 13, React, Prisma, tRPC, Tailwind | Full Course 2023 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=ucX2zXAZ1I0"
+                              },
+                              {
+                                "dateAdded": 1726571011137,
+                                "id": "1655",
+                                "index": 27,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6773) Deploy React websites to the cloud with Azure Static Web Apps - YouTube",
+                                "url": "https://www.youtube.com/watch?v=YZwCu78lbN4"
+                              },
+                              {
+                                "dateAdded": 1726571058820,
+                                "id": "1656",
+                                "index": 28,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6773) Полный курс по Next js - Изучи Nextjs за 2 часа! | React SSR +таймкоды - YouTube",
+                                "url": "https://www.youtube.com/watch?v=g1mPqu7u39o"
+                              },
+                              {
+                                "dateAdded": 1726571242988,
+                                "id": "1657",
+                                "index": 29,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6773) Интернет магазин одежды Ростелеком с нуля до деплоя: Next.js + React-admin + OAuth + MongoDB - YouTube",
+                                "url": "https://www.youtube.com/watch?v=XTY7YNUaAtY"
+                              },
+                              {
+                                "dateAdded": 1726571312834,
+                                "id": "1658",
+                                "index": 30,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6774) All 17 React Best Practices (IMPORTANT!) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=5r25Y9Vg2P4"
+                              },
+                              {
+                                "dateAdded": 1726571439745,
+                                "id": "1659",
+                                "index": 31,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6774) #1 О Курсе - ReactJS Полный курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=PxFbHn4FWjQ&list=PLMlifxDLpB1CAtLxKmIE5FfGZkNx5K5XX"
+                              },
+                              {
+                                "dateAdded": 1726571868745,
+                                "id": "1660",
+                                "index": 32,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6774) Redux + Redux Toolkit | Продвинутый полный курс | Часть 1 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=YROz0WYExww"
+                              },
+                              {
+                                "dateAdded": 1726571881375,
+                                "id": "1661",
+                                "index": 33,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6774) 3 Главные Проблемы Redux и их решения | Продвинутый полный курс | Часть 3 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=G5TM90ctc4s"
+                              },
+                              {
+                                "dateAdded": 1726571893321,
+                                "id": "1662",
+                                "index": 34,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6774) RTK Query, Thunk, createAsyncThunk | Продвинутый полный курс | Часть 2 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=9NVDzMW6b1k"
+                              },
+                              {
+                                "dateAdded": 1727037697544,
+                                "id": "1663",
+                                "index": 35,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6810) Next.js School Management Dashboard UI Design Tutorial | React Next.js Responsive Admin Dashboard - YouTube",
+                                "url": "https://www.youtube.com/watch?v=myYlGLFxZas"
+                              },
+                              {
+                                "dateAdded": 1727038201721,
+                                "id": "1664",
+                                "index": 36,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6852) Every React Concept Explained in 12 Minutes - YouTube",
+                                "url": "https://www.youtube.com/watch?v=wIyHSOugGGw&t=17s"
+                              },
+                              {
+                                "dateAdded": 1727038229127,
+                                "id": "1665",
+                                "index": 37,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6852) Webpack - Полный курс за 3 часа - YouTube",
+                                "url": "https://www.youtube.com/watch?v=eSaF8NXeNsA&t=1s"
+                              },
+                              {
+                                "dateAdded": 1727038373659,
+                                "id": "1666",
+                                "index": 38,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6852) Astro. Теперь сайты моментальные. Быстрый курс - YouTube",
+                                "url": "https://www.youtube.com/watch?v=-Jdk0bTh2-I"
+                              },
+                              {
+                                "dateAdded": 1727038740388,
+                                "id": "1667",
+                                "index": 39,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6853) Деплой реакт приложения на free хостинг за 5 минут - YouTube",
+                                "url": "https://www.youtube.com/watch?v=ND0GzsdlgFA"
+                              },
+                              {
+                                "dateAdded": 1727180385903,
+                                "id": "1668",
+                                "index": 40,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6876) Кастомный SSR с Vite и React - YouTube",
+                                "url": "https://www.youtube.com/watch?v=DS-ImzSTfG4"
+                              },
+                              {
+                                "dateAdded": 1727180459050,
+                                "id": "1669",
+                                "index": 41,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(6876) SSR в React приложении — это просто / Зар Захаров (ZarMarathon) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=gUAia08FmPs"
+                              },
+                              {
+                                "dateAdded": 1735415697465,
+                                "id": "1670",
+                                "index": 42,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(1130) ReactJS CRUD Full Stack Application Using Asp.Net Core Web API + Entity Framework + SQL Server - YouTube",
+                                "url": "https://www.youtube.com/watch?v=L7Y6g6x6ZuQ"
+                              },
+                              {
+                                "dateAdded": 1735420552713,
+                                "id": "1671",
+                                "index": 43,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(1130) Create a React App with .NET 5 API Backend in VSCode (Entity Framework Core & Postgres) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=2Ayfi7OJhBI&t=11s"
+                              },
+                              {
+                                "dateAdded": 1735426872034,
+                                "id": "1672",
+                                "index": 44,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "https://www.youtube.com/watch?v=PxFbHn4FWjQ&list=PLMlifxDLpB1CAtLxKmIE5FfGZkNx5K5XX",
+                                "url": "https://www.youtube.com/watch?v=PxFbHn4FWjQ&list=PLMlifxDLpB1CAtLxKmIE5FfGZkNx5K5XX"
+                              },
+                              {
+                                "dateAdded": 1735427208628,
+                                "id": "1673",
+                                "index": 45,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(1130) All 17 React Best Practices (IMPORTANT!) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=5r25Y9Vg2P4"
+                              },
+                              {
+                                "dateAdded": 1737293379298,
+                                "id": "1674",
+                                "index": 46,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(1523) 5 продвинутых паттернов в React - YouTube",
+                                "url": "https://www.youtube.com/watch?v=JVtWJ6BxKas"
+                              },
+                              {
+                                "dateAdded": 1737306754287,
+                                "id": "1675",
+                                "index": 47,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(1594) Create a React App with .NET 5 API Backend in VSCode (Entity Framework Core & Postgres) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=2Ayfi7OJhBI&t=11s"
+                              },
+                              {
+                                "dateAdded": 1737306946416,
+                                "id": "1676",
+                                "index": 48,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(1594) React JS #0 Введение в курс (Introduction) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=2vujABNBFAY&list=PLNkWIWHIRwME_Gv2vlWAR6TfeSXylYfw4"
+                              },
+                              {
+                                "dateAdded": 1768150796587,
+                                "id": "1677",
+                                "index": 49,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(7959) Лучший Курс по React.js - YouTube",
+                                "url": "https://www.youtube.com/playlist?list=PLrxcg_8NjP7rL2G_YZbszS7qyt7dPzVjQ"
+                              },
+                              {
+                                "dateAdded": 1789057502523,
+                                "id": "45489",
+                                "index": 50,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(921) Уроки React JS с нуля для начинающих / Полный курс - YouTube",
+                                "url": "https://www.youtube.com/playlist?list=PLDyJYA6aTY1lpbNh66kFpF62QpJyzliT2"
+                              },
+                              {
+                                "dateAdded": 1789640236241,
+                                "id": "45522",
+                                "index": 51,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(1034) React JS c Нуля – ПОЛНЫЙ Курс для начинающих (2025) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=kz23xxukY5s"
+                              },
+                              {
+                                "dateAdded": 1795395212302,
+                                "id": "47277",
+                                "index": 52,
+                                "parentId": "1598",
+                                "syncing": true,
+                                "title": "(2168) Дайте мне 1 час, и я заставлю React «щёлкать» навсегда - YouTube",
+                                "url": "https://www.youtube.com/watch?v=RoBatJ9LCbc"
+                              }
+                            ],
+                            "dateAdded": 1704240669479,
+                            "dateGroupModified": 1795395212302,
+                            "id": "1598",
+                            "index": 5,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "React JS"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1737241322902,
+                                "id": "1679",
+                                "index": 0,
+                                "parentId": "1678",
+                                "syncing": true,
+                                "title": "Руководство по NestJS. Часть 1 / Хабр",
+                                "url": "https://habr.com/ru/companies/timeweb/articles/663234/"
+                              },
+                              {
+                                "dateAdded": 1737290468139,
+                                "id": "1680",
+                                "index": 1,
+                                "parentId": "1678",
+                                "syncing": true,
+                                "title": "(1591) ПОЛНЫЙ КУРС NEST JS за 3 часа - С НУЛЯ до ПРОФИ! - YouTube",
+                                "url": "https://www.youtube.com/watch?v=gqC0IZVAlsk"
+                              }
+                            ],
+                            "dateAdded": 1737241295544,
+                            "dateGroupModified": 1737290468139,
+                            "id": "1678",
+                            "index": 6,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "NestJS"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1737241631229,
+                                "id": "1682",
+                                "index": 0,
+                                "parentId": "1681",
+                                "syncing": true,
+                                "title": "(1582) Full Stack авторизация | Полное руководство 2024 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=O5Qry8cBhG4&t=11043s"
+                              },
+                              {
+                                "dateAdded": 1737241672745,
+                                "id": "1683",
+                                "index": 1,
+                                "parentId": "1681",
+                                "syncing": true,
+                                "title": "(1582) Next JS быстрый курс SSR на React JS с нуля до деплоя - YouTube",
+                                "url": "https://www.youtube.com/watch?v=Onn38VeEAC8"
+                              },
+                              {
+                                "dateAdded": 1737241702313,
+                                "id": "1684",
+                                "index": 2,
+                                "parentId": "1681",
+                                "syncing": true,
+                                "title": "(1523) Изучение Next JS с нуля / Урок #1 – Введение в NextJS для начинающих. Что это? - YouTube",
+                                "url": "https://www.youtube.com/watch?v=cAvIwaucvQM&list=PL0lO_mIqDDFXAbfgj6lcK8cRu6yFdQgnR"
+                              },
+                              {
+                                "dateAdded": 1737306381609,
+                                "id": "1685",
+                                "index": 3,
+                                "parentId": "1681",
+                                "syncing": true,
+                                "title": "How To Access Page Props in All Components with Next.js and TypeScript - DEV Community",
+                                "url": "https://dev.to/jussinevavuori/how-to-access-page-props-in-all-components-with-nextjs-and-typescript-2b18"
+                              },
+                              {
+                                "dateAdded": 1737306891241,
+                                "id": "1686",
+                                "index": 4,
+                                "parentId": "1681",
+                                "syncing": true,
+                                "title": "(1594) Next.js #0 Введение (Introduction) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=M1Y7JmaslkU&list=PLNkWIWHIRwMHjz7hM5o10BNc6dq0OMd2U"
+                              }
+                            ],
+                            "dateAdded": 1737241435911,
+                            "dateGroupModified": 1737306891241,
+                            "id": "1681",
+                            "index": 7,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "NextJS"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1747342229463,
+                                "id": "1688",
+                                "index": 0,
+                                "parentId": "1687",
+                                "syncing": true,
+                                "title": "(3925) TypeScript базовый курс (Практика React + Vite) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=gL0mYPjwoII"
+                              },
+                              {
+                                "dateAdded": 1750197948935,
+                                "id": "1689",
+                                "index": 1,
+                                "parentId": "1687",
+                                "syncing": true,
+                                "title": "(4537) TypeScript базовый курс (Практика React + Vite) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=gL0mYPjwoII"
+                              },
+                              {
+                                "dateAdded": 1750198012853,
+                                "id": "1690",
+                                "index": 2,
+                                "parentId": "1687",
+                                "syncing": true,
+                                "title": "(4537) 🚀 Курс по TypeScript 2025 | 2 часть [keyof, typeof, mapped types, unknown, never, void, type guard] - YouTube",
+                                "url": "https://www.youtube.com/watch?v=XJCY5bGYyYY"
+                              },
+                              {
+                                "dateAdded": 1762969511215,
+                                "id": "1691",
+                                "index": 3,
+                                "parentId": "1687",
+                                "syncing": true,
+                                "title": "(7044) TypeScript на практике - YouTube",
+                                "url": "https://www.youtube.com/playlist?list=PLWlFXymvoaJ8q0xOMX7ykvRMEmYY0Tzxn"
+                              }
+                            ],
+                            "dateAdded": 1747342187560,
+                            "dateGroupModified": 1762969511215,
+                            "id": "1687",
+                            "index": 8,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "TypeScript"
+                          },
+                          {
+                            "dateAdded": 1764333862700,
+                            "id": "1692",
+                            "index": 9,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "Even Loop",
+                            "url": "http://latentflip.com/loupe/?code=JC5vbignYnV0dG9uJywgJ2NsaWNrJywgZnVuY3Rpb24gb25DbGljaygpIHsKICAgIHNldFRpbWVvdXQoZnVuY3Rpb24gdGltZXIoKSB7CiAgICAgICAgY29uc29sZS5sb2coJ1lvdSBjbGlja2VkIHRoZSBidXR0b24hJyk7ICAgIAogICAgfSwgMjAwMCk7Cn0pOwoKY29uc29sZS5sb2coIkhpISIpOwoKc2V0VGltZW91dChmdW5jdGlvbiB0aW1lb3V0KCkgewogICAgY29uc29sZS5sb2coIkNsaWNrIHRoZSBidXR0b24hIik7Cn0sIDUwMDApOwoKY29uc29sZS5sb2coIldlbGNvbWUgdG8gbG91cGUuIik7!!!PGJ1dHRvbj5DbGljayBtZSE8L2J1dHRvbj4%3D"
+                          },
+                          {
+                            "dateAdded": 1702821701997,
+                            "id": "1693",
+                            "index": 10,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "Top 10+ Angular Libraries for Your Next Web App | by Flatlogic Platform | Medium",
+                            "url": "https://flatlogic-manager.medium.com/top-10-angular-libraries-for-your-next-web-app-edeb250a9ae3"
+                          },
+                          {
+                            "dateAdded": 1702822127648,
+                            "id": "1694",
+                            "index": 11,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "25 Killer JavaScript One-Liners That’ll Make You Look Like a Pro | by fatfish | JavaScript in Plain English",
+                            "url": "https://javascript.plainenglish.io/25-killer-javascript-one-liners-thatll-make-you-look-like-a-pro-d43f08529404"
+                          },
+                          {
+                            "dateAdded": 1702845989238,
+                            "id": "1695",
+                            "index": 12,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(3213) ТОП 5 JavaScript Мифов, или Вы не знаете JavaScript. - YouTube",
+                            "url": "https://www.youtube.com/watch?v=FOYIf5UBD9Q"
+                          },
+                          {
+                            "dateAdded": 1702846061946,
+                            "id": "1696",
+                            "index": 13,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(3213) Классы в TypeScript : создание, синтаксис, свойства и методы. Конструктор и readonly свойства - YouTube",
+                            "url": "https://www.youtube.com/watch?v=5KMIGVnzINE"
+                          },
+                          {
+                            "dateAdded": 1704570133570,
+                            "id": "1697",
+                            "index": 14,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(3408) Классы в TypeScript : создание, синтаксис, свойства и методы. Конструктор и readonly свойства - YouTube",
+                            "url": "https://www.youtube.com/watch?v=5KMIGVnzINE"
+                          },
+                          {
+                            "dateAdded": 1704570195379,
+                            "id": "1698",
+                            "index": 15,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(3408) Наследование в TypeScript. Полное руководство по наследованию классов в TS - YouTube",
+                            "url": "https://www.youtube.com/watch?v=asl8B4lMYQI"
+                          },
+                          {
+                            "dateAdded": 1704570240623,
+                            "id": "1699",
+                            "index": 16,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(3357) ТОП 5 JavaScript Мифов, или Вы не знаете JavaScript. - YouTube",
+                            "url": "https://www.youtube.com/watch?v=FOYIf5UBD9Q"
+                          },
+                          {
+                            "dateAdded": 1719359334530,
+                            "id": "1700",
+                            "index": 17,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(5674) JavaScript Course for Beginners 2024 - YouTube",
+                            "url": "https://www.youtube.com/watch?v=Zi-Q0t4gMC8"
+                          },
+                          {
+                            "dateAdded": 1723629409327,
+                            "id": "1701",
+                            "index": 18,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "How to Serialize Html Form to JSON | by Francis Mwakatumbula | Medium",
+                            "url": "https://medium.com/@mwakatumbula_/code-15ecdb18c2ef"
+                          },
+                          {
+                            "dateAdded": 1727038351489,
+                            "id": "1702",
+                            "index": 19,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(6853) Урок 8. JavaScript. Как работает Async, Await. Работа с сервером c fetch - YouTube",
+                            "url": "https://www.youtube.com/watch?v=SHiUyM_fFME"
+                          },
+                          {
+                            "dateAdded": 1727183530072,
+                            "id": "1703",
+                            "index": 20,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(6876) Урок 8. JavaScript. Как работает Async, Await. Работа с сервером c fetch - YouTube",
+                            "url": "https://www.youtube.com/watch?v=SHiUyM_fFME"
+                          },
+                          {
+                            "dateAdded": 1727183560100,
+                            "id": "1704",
+                            "index": 21,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(6876) Курс JavaScript з Дмитром Охріменко. Урок 11. Асинхронний JavaScript та робота з сервером - YouTube",
+                            "url": "https://www.youtube.com/watch?v=cvR1EQ1R0EQ"
+                          },
+                          {
+                            "dateAdded": 1727183614482,
+                            "id": "1705",
+                            "index": 22,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(6876) Курс JavaScript з Дмитром Охріменко. Урок 1. Основи Git - YouTube",
+                            "url": "https://www.youtube.com/watch?v=8Udwdb2Mbd4&list=PLvItDmb0sZw-vJ2bQSR0PA_yU8s5SQ8Ew"
+                          },
+                          {
+                            "dateAdded": 1727183651370,
+                            "id": "1706",
+                            "index": 23,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(6876) ExpressJS Быстрый Курс - YouTube",
+                            "url": "https://www.youtube.com/watch?v=9EtkpCzqZu0"
+                          },
+                          {
+                            "dateAdded": 1737033680889,
+                            "id": "1707",
+                            "index": 24,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "JavaScript | Наследование",
+                            "url": "https://metanit.com/web/javascript/4.15.php"
+                          },
+                          {
+                            "dateAdded": 1737033680893,
+                            "id": "1708",
+                            "index": 25,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "Наследование в JavaScript",
+                            "url": "https://tproger.ru/articles/nasledovanie-v-javascript-osnovnye-pravila/#part2"
+                          },
+                          {
+                            "dateAdded": 1740401406402,
+                            "id": "1709",
+                            "index": 26,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(2301) 💫 JavaScript 2024 — 2025 для начинающих 🧑‍💻 - YouTube",
+                            "url": "https://www.youtube.com/watch?v=HetL0ETbN6Y&t=19s"
+                          },
+                          {
+                            "dateAdded": 1768775393195,
+                            "id": "1710",
+                            "index": 27,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(8060) JavaScript з нуля повний курс з Дмитром Охріменко - YouTube",
+                            "url": "https://www.youtube.com/watch?v=U4zjq-Uac2I"
+                          },
+                          {
+                            "dateAdded": 1780350309424,
+                            "id": "44757",
+                            "index": 28,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(10257) Design Patterns in JavaScript - YouTube",
+                            "url": "https://www.youtube.com/playlist?list=PL_euSNU_eLbfbAdDbxffpbjYLvQT3Nuev"
+                          },
+                          {
+                            "dateAdded": 1789057711880,
+                            "id": "45500",
+                            "index": 29,
+                            "parentId": "1544",
+                            "syncing": true,
+                            "title": "(921) Уроки JavaScript для начинающих с нуля! - YouTube",
+                            "url": "https://www.youtube.com/playlist?list=PLDyJYA6aTY1kJIwbYHzGOuvSMNTfqksmk"
+                          }
+                        ],
+                        "dateAdded": 1599176382725,
+                        "dateGroupModified": 1789057711880,
+                        "id": "1544",
+                        "index": 11,
+                        "parentId": "1210",
+                        "syncing": true,
+                        "title": "JS"
+                      }
+                    ],
+                    "dateAdded": 1599166340665,
+                    "dateGroupModified": 1796216196789,
+                    "id": "1210",
+                    "index": 3,
+                    "parentId": "1198",
+                    "syncing": true,
+                    "title": "Programming"
+                  }
+                ],
+                "dateAdded": 1599166340665,
+                "dateGroupModified": 1790179922832,
+                "id": "1198",
+                "index": 3,
+                "parentId": "433",
+                "syncing": true,
+                "title": "Documents"
+              }
+            ],
+            "dateAdded": 1602616328456,
+            "dateGroupModified": 1793057159975,
+            "id": "433",
+            "index": 5,
+            "parentId": "5",
+            "syncing": true,
+            "title": "MY"
+          }
+        ],
+        "dateAdded": 1777742915007,
+        "dateGroupModified": 1793636720497,
+        "folderType": "bookmarks-bar",
+        "id": "5",
+        "index": 0,
+        "parentId": "0",
+        "syncing": true,
+        "title": "Bookmarks bar"
+      }
+    ],
+    "dateAdded": 1796079931852,
+    "id": "0",
+    "syncing": false,
+    "title": ""
+  }
+]

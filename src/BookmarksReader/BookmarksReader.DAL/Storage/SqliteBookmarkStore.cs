@@ -29,7 +29,7 @@ namespace BookmarksReader.DAL.Storage;
 public sealed partial class SqliteBookmarkStore : IBookmarkStore
 {
     /// <summary>Schema version; written to <c>PRAGMA user_version</c>.</summary>
-    public const int SchemaVersion = 7;
+    public const int SchemaVersion = 10;
 
     private const string ChildrenPropertyName = "children";
     private const string RootsPropertyName = "roots";
@@ -75,6 +75,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         CREATE TABLE IF NOT EXISTS descriptions (
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
             url          TEXT    NOT NULL,
+            video_id     TEXT,
             status       TEXT    NOT NULL,
             result_json  TEXT,
             is_success   INTEGER,
@@ -92,7 +93,8 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             text              TEXT    NOT NULL,
             segments_json     TEXT,
             captured_at       TEXT    NOT NULL,
-            received_at       TEXT    NOT NULL
+            received_at       TEXT    NOT NULL,
+            status            TEXT    NOT NULL DEFAULT 'Collected'
         );
 
         CREATE TABLE IF NOT EXISTS job_runs (
@@ -156,6 +158,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         CREATE INDEX IF NOT EXISTS ix_bookmarks_description ON bookmarks (description_id);
         CREATE INDEX IF NOT EXISTS ix_descriptions_status    ON descriptions (status, id);
         CREATE INDEX IF NOT EXISTS ix_descriptions_url       ON descriptions (url);
+        CREATE INDEX IF NOT EXISTS ix_descriptions_video     ON descriptions (video_id);
         CREATE INDEX IF NOT EXISTS ix_transcripts_url        ON transcripts (url);
 
         CREATE UNIQUE INDEX IF NOT EXISTS ux_documents_code ON documents (code);
@@ -256,6 +259,26 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                 Execute(connection, "ALTER TABLE documents ADD COLUMN code TEXT;");
             }
 
+            // Databases created before schema version 8 keep no parsed video id for descriptions.
+            if (!HasColumn(connection, "descriptions", "video_id"))
+            {
+                Execute(connection, "ALTER TABLE descriptions ADD COLUMN video_id TEXT;");
+            }
+
+            BackfillDescriptionVideoIds(connection, transaction: null);
+
+            // Databases created before schema version 10 cannot tell a captured transcript from a
+            // report that the video has none; the extension marks the latter with a text prefix.
+            if (!HasColumn(connection, "transcripts", "status"))
+            {
+                Execute(connection, "ALTER TABLE transcripts ADD COLUMN status TEXT NOT NULL DEFAULT 'Collected';");
+                Execute(connection, $"UPDATE transcripts SET status = '{TranscriptStatus.Unavailable}' WHERE text LIKE '{TranscriptStatus.ErrorPrefix}%';");
+            }
+
+            // Databases created before schema version 9 may keep collected descriptions without
+            // the moment they were collected; the export needs that value to resolve conflicts.
+            BackfillDescriptionTimestamps(connection);
+
             // Databases created before schema version 7 keep no metadata of the imported file.
             if (!HasColumn(connection, "documents", "meta_json"))
             {
@@ -288,6 +311,72 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
 
             _initialized = true;
         }
+    }
+
+    /// <summary>
+    /// Gives a collection time to descriptions that hold a result but were stored without one.
+    /// The current moment is the only defensible value: the real collection time is not recoverable.
+    /// </summary>
+    private static int BackfillDescriptionTimestamps(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE descriptions
+            SET processed_at = $now
+            WHERE processed_at IS NULL
+              AND (status = $processed OR is_success IS NOT NULL OR result_json IS NOT NULL);
+            """;
+        command.Parameters.AddWithValue("$now", FormatTimestamp(DateTimeOffset.UtcNow));
+        command.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+        return command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Fills <c>descriptions.video_id</c> for rows that were written before the column existed.
+    /// A link that is not a YouTube video is stored as an empty string, so it is not parsed again.
+    /// </summary>
+    private static int BackfillDescriptionVideoIds(SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        var pending = new List<(long Id, string Url)>();
+
+        using (var selectCommand = connection.CreateCommand())
+        {
+            selectCommand.Transaction = transaction;
+            selectCommand.CommandText = "SELECT id, url FROM descriptions WHERE video_id IS NULL;";
+
+            using var reader = selectCommand.ExecuteReader();
+
+            while (reader.Read())
+            {
+                pending.Add((reader.GetInt64(0), reader.GetString(1)));
+            }
+        }
+
+        if (pending.Count == 0)
+        {
+            return 0;
+        }
+
+        using var ownTransaction = transaction is null ? connection.BeginTransaction() : null;
+        var activeTransaction = transaction ?? ownTransaction!;
+
+        using var updateCommand = connection.CreateCommand();
+        updateCommand.Transaction = activeTransaction;
+        updateCommand.CommandText = "UPDATE descriptions SET video_id = $video WHERE id = $id;";
+        updateCommand.Parameters.Add("$video", SqliteType.Text);
+        updateCommand.Parameters.Add("$id", SqliteType.Integer);
+
+        foreach (var (id, url) in pending)
+        {
+            updateCommand.Parameters["$video"].Value = YoutubeUrlParser.TryGetVideoId(url, out var videoId)
+                ? videoId
+                : string.Empty;
+            updateCommand.Parameters["$id"].Value = id;
+            updateCommand.ExecuteNonQuery();
+        }
+
+        ownTransaction?.Commit();
+        return pending.Count;
     }
 
     /// <summary>
@@ -457,10 +546,11 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         using var insertCommand = connection.CreateCommand();
         insertCommand.Transaction = transaction;
         insertCommand.CommandText = """
-            INSERT INTO descriptions (url, status, result_json, is_success, errors_json, created_at, processed_at)
-            VALUES ($url, $status, $result, $success, $errors, $created, $processed);
+            INSERT INTO descriptions (url, video_id, status, result_json, is_success, errors_json, created_at, processed_at)
+            VALUES ($url, $video, $status, $result, $success, $errors, $created, $processed);
             """;
         insertCommand.Parameters.Add("$url", SqliteType.Text);
+        insertCommand.Parameters.Add("$video", SqliteType.Text);
         insertCommand.Parameters.Add("$status", SqliteType.Text);
         insertCommand.Parameters.Add("$result", SqliteType.Text);
         insertCommand.Parameters.Add("$success", SqliteType.Integer);
@@ -502,9 +592,14 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                 }
             }
 
+            var videoId = YoutubeUrlParser.TryGetVideoId(description.Url, out var parsedVideoId)
+                ? parsedVideoId
+                : string.Empty;
+
             if (existingId is null)
             {
                 insertCommand.Parameters["$url"].Value = description.Url;
+                insertCommand.Parameters["$video"].Value = videoId;
                 insertCommand.Parameters["$status"].Value = description.Status;
                 insertCommand.Parameters["$result"].Value = (object?)description.ResultJson ?? DBNull.Value;
                 insertCommand.Parameters["$success"].Value = description.IsSuccess is { } success
@@ -733,19 +828,34 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             writer.WriteString("processedAt", FormatTimestamp(processedAt));
         }
 
-        if (description.ResultJson is not null)
-        {
-            writer.WritePropertyName("result");
-            writer.WriteRawValue(description.ResultJson, skipInputValidation: true);
-        }
-
-        if (description.ErrorsJson is not null)
-        {
-            writer.WritePropertyName("errors");
-            writer.WriteRawValue(description.ErrorsJson, skipInputValidation: true);
-        }
+        WriteJsonValue(writer, "result", description.ResultJson);
+        WriteJsonValue(writer, "errors", description.ErrorsJson);
 
         writer.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes stored JSON as is. Some rows keep a plain error message instead of JSON, so anything
+    /// that does not parse is written as a string and the export stays valid.
+    /// </summary>
+    private static void WriteJsonValue(Utf8JsonWriter writer, string property, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return;
+        }
+
+        writer.WritePropertyName(property);
+
+        try
+        {
+            using var document = JsonDocument.Parse(value);
+            writer.WriteRawValue(value, skipInputValidation: true);
+        }
+        catch (JsonException)
+        {
+            writer.WriteStringValue(value);
+        }
     }
 
     private static List<ExportDescriptionRow> ReadExportDescriptions(SqliteConnection connection, long documentId)
@@ -989,6 +1099,8 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             insertCommand.Parameters.AddWithValue("$document", (object?)documentId ?? DBNull.Value);
             created = insertCommand.ExecuteNonQuery();
         }
+
+        BackfillDescriptionVideoIds(connection, transaction);
 
         transaction.Commit();
         return created;
@@ -1409,7 +1521,8 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                     text = $text,
                     segments_json = $segments,
                     captured_at = $captured,
-                    received_at = $received
+                    received_at = $received,
+                    status = $status
                 WHERE id = $id;
                 """;
             AddTranscriptParameters(updateCommand, record, receivedAt);
@@ -1425,9 +1538,9 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             insertCommand.Transaction = transaction;
             insertCommand.CommandText = """
                 INSERT INTO transcripts
-                    (video_id, url, language, is_auto_generated, text, segments_json, captured_at, received_at)
+                    (video_id, url, language, is_auto_generated, text, segments_json, captured_at, received_at, status)
                 VALUES
-                    ($videoId, $url, $language, $auto, $text, $segments, $captured, $received);
+                    ($videoId, $url, $language, $auto, $text, $segments, $captured, $received, $status);
                 SELECT last_insert_rowid();
                 """;
             AddTranscriptParameters(insertCommand, record, receivedAt);
@@ -1447,7 +1560,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT video_id, url, language, is_auto_generated, text, segments_json, captured_at
+            SELECT video_id, url, language, is_auto_generated, text, segments_json, captured_at, status
             FROM transcripts
             WHERE video_id = $videoId;
             """;
@@ -1466,7 +1579,8 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             reader.IsDBNull(3) ? null : reader.GetInt64(3) == 1,
             reader.GetString(4),
             reader.IsDBNull(5) ? null : reader.GetString(5),
-            DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
+            DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            reader.IsDBNull(7) ? TranscriptStatus.Collected : reader.GetString(7));
     }
 
     /// <summary>Number of bookmarks that point to the same video (same URL or containing the video id).</summary>
@@ -1488,6 +1602,69 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Status of the stored transcript for each of the given video identifiers.</summary>
+    public IReadOnlyDictionary<string, string> GetTranscriptStatuses(IReadOnlyCollection<string> videoIds)
+    {
+        Initialize();
+
+        var known = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (videoIds.Count == 0)
+        {
+            return known;
+        }
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+
+        var names = new List<string>(videoIds.Count);
+        var index = 0;
+
+        foreach (var videoId in videoIds)
+        {
+            var name = "$v" + index.ToString(CultureInfo.InvariantCulture);
+            names.Add(name);
+            command.Parameters.AddWithValue(name, videoId);
+            index++;
+        }
+
+        command.CommandText =
+            $"SELECT video_id, COALESCE(status, '{TranscriptStatus.Collected}') FROM transcripts " +
+            $"WHERE video_id IN ({string.Join(", ", names)});";
+
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            known[reader.GetString(0)] = reader.GetString(1);
+        }
+
+        return known;
+    }
+
+    /// <summary>Transcript of the video a bookmark points to, or <see langword="null"/> when there is none.</summary>
+    public TranscriptRecord? GetTranscriptByBookmark(long bookmarkId)
+    {
+        Initialize();
+
+        string? url;
+
+        using (var connection = OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT url FROM bookmarks WHERE id = $id;";
+            command.Parameters.AddWithValue("$id", bookmarkId);
+            url = command.ExecuteScalar() as string;
+        }
+
+        if (string.IsNullOrWhiteSpace(url) || !YoutubeUrlParser.TryGetVideoId(url, out var videoId))
+        {
+            return null;
+        }
+
+        return GetTranscript(videoId);
+    }
+
     private static void AddTranscriptParameters(SqliteCommand command, TranscriptRecord record, string receivedAt)
     {
         command.Parameters.AddWithValue("$videoId", record.VideoId);
@@ -1500,6 +1677,53 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         command.Parameters.AddWithValue("$segments", (object?)record.SegmentsJson ?? DBNull.Value);
         command.Parameters.AddWithValue("$captured", FormatTimestamp(record.CapturedAt));
         command.Parameters.AddWithValue("$received", receivedAt);
+        command.Parameters.AddWithValue(
+            "$status",
+            string.IsNullOrWhiteSpace(record.Status) ? TranscriptStatus.Collected : record.Status);
+    }
+
+    /// <summary>
+    /// Transcript backlog of one scope, counted by distinct YouTube video: videos without any row,
+    /// videos with a captured transcript and videos marked as having no transcript.
+    /// </summary>
+    /// <param name="documentId">Import to count, or <see langword="null"/> for the whole database.</param>
+    public TranscriptWorkInfo CountTranscriptWork(long? documentId)
+    {
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            WITH scoped AS (
+                SELECT DISTINCT d.video_id AS video_id
+                FROM descriptions d
+                WHERE d.video_id IS NOT NULL
+                  AND d.video_id <> ''
+                  AND ($document IS NULL
+                       OR EXISTS (
+                           SELECT 1 FROM bookmarks b
+                           WHERE b.document_id = $document AND b.url = d.url))
+            )
+            SELECT
+                COALESCE(SUM(CASE WHEN t.video_id IS NULL THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN t.video_id IS NOT NULL
+                                   AND COALESCE(t.status, 'Collected') = $collected
+                                  THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN t.status = $unavailable THEN 1 ELSE 0 END), 0)
+            FROM scoped s
+            LEFT JOIN transcripts t ON t.video_id = s.video_id;
+            """;
+        command.Parameters.AddWithValue("$document", (object?)documentId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$collected", TranscriptStatus.Collected);
+        command.Parameters.AddWithValue("$unavailable", TranscriptStatus.Unavailable);
+
+        using var reader = command.ExecuteReader();
+        reader.Read();
+
+        return new TranscriptWorkInfo(
+            Convert.ToInt32(reader.GetInt64(0), CultureInfo.InvariantCulture),
+            Convert.ToInt32(reader.GetInt64(1), CultureInfo.InvariantCulture),
+            Convert.ToInt32(reader.GetInt64(2), CultureInfo.InvariantCulture));
     }
 
     private static string FormatTimestamp(DateTimeOffset value) =>

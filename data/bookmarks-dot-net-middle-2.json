@@ -1,0 +1,402 @@
+[
+  {
+    "children": [
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "children": [
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1589744676156,
+                                "id": "1771",
+                                "index": 0,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "ASP.NET MVC - Razor - Tutorialspoint",
+                                "url": "https://www.tutorialspoint.com/asp.net_mvc/asp.net_mvc_razor.htm"
+                              },
+                              {
+                                "dateAdded": 1709557522623,
+                                "id": "1772",
+                                "index": 1,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(4149) Avoiding long running HTTP API requests. - YouTube",
+                                "url": "https://www.youtube.com/watch?v=2yUnY61zdAk"
+                              },
+                              {
+                                "dateAdded": 1709557655490,
+                                "id": "1773",
+                                "index": 2,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(4149) ТОП 12 Репозиториев для веб-разработчика - YouTube",
+                                "url": "https://www.youtube.com/watch?v=sZrp8gH84qM"
+                              },
+                              {
+                                "dateAdded": 1709557846546,
+                                "id": "1774",
+                                "index": 3,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(4149) Правильный REST API, современный binary formatter - YouTube",
+                                "url": "https://www.youtube.com/watch?v=iNyIdVkja-0"
+                              },
+                              {
+                                "dateAdded": 1711215612104,
+                                "id": "1775",
+                                "index": 4,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(4415) ASP.NET Core Tutorial – Beginner to Advanced Projects - YouTube",
+                                "url": "https://www.youtube.com/watch?v=6SAFgcMie4U"
+                              },
+                              {
+                                "dateAdded": 1711228754313,
+                                "id": "1776",
+                                "index": 5,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(4418) ТОП 12 Репозиториев для веб-разработчика - YouTube",
+                                "url": "https://www.youtube.com/watch?v=sZrp8gH84qM"
+                              },
+                              {
+                                "dateAdded": 1719672971988,
+                                "id": "1777",
+                                "index": 6,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(5612) ASP.NET Community Standup: Building Aspireify.net - YouTube",
+                                "url": "https://www.youtube.com/watch?v=hzemJE_jcrI"
+                              },
+                              {
+                                "dateAdded": 1719754769470,
+                                "id": "1778",
+                                "index": 7,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(5735) ASP.NET Core Full Course For Beginners - YouTube",
+                                "url": "https://www.youtube.com/watch?v=AhAxLiGC7Pc"
+                              },
+                              {
+                                "dateAdded": 1726570992039,
+                                "id": "1779",
+                                "index": 8,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(6773) Introduction to ASP.NET Core MVC (.NET 8) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=AopeJjkcRvU"
+                              },
+                              {
+                                "dateAdded": 1735419217791,
+                                "id": "1780",
+                                "index": 9,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(1215) Asp.Net Core Web API Master Detail CRUD - YouTube",
+                                "url": "https://www.youtube.com/watch?v=i8LymADs_U4&t=447s"
+                              },
+                              {
+                                "dateAdded": 1735419277656,
+                                "id": "1781",
+                                "index": 10,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(1215) Complete React CRUD with Asp.Net Core Web API | Full Stack Tutorial - YouTube",
+                                "url": "https://www.youtube.com/watch?v=NemyDIUcC64&list=PLjC4UKOOcfDSA06HsjJK4ZBr1tnPaOOpq"
+                              },
+                              {
+                                "dateAdded": 1735420536603,
+                                "id": "1782",
+                                "index": 11,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(1130) Create a React App with .NET 5 API Backend in VSCode (Entity Framework Core & Postgres) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=2Ayfi7OJhBI&t=11s"
+                              },
+                              {
+                                "dateAdded": 1735423400664,
+                                "id": "1783",
+                                "index": 12,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(1098) Complete CRUD with .NET Core 8 Web API & EF Core | Step-by-Step Guide | EP17 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=wZQwT4gEysE"
+                              },
+                              {
+                                "dateAdded": 1735923226486,
+                                "id": "1784",
+                                "index": 13,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "ASP.NET MVC: Do You Know Where Your TempData Is?",
+                                "url": "https://www.gregshackles.com/asp-net-mvc-do-you-know-where-your-tempdata-is/"
+                              },
+                              {
+                                "dateAdded": 1746377663983,
+                                "id": "1785",
+                                "index": 14,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(3711) Background Services in ASP.NET Core and .NET - Steve Gordon - NDC London 2024 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=auL8vB1Yj5s"
+                              },
+                              {
+                                "dateAdded": 1746377683681,
+                                "id": "1786",
+                                "index": 15,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(3711) ХОСТ и Kestrel в ASP.NET Core - Всё про IHostedServices и Background Services - YouTube",
+                                "url": "https://www.youtube.com/watch?v=ZgaHkcps3uk"
+                              },
+                              {
+                                "dateAdded": 1747055871697,
+                                "id": "1787",
+                                "index": 16,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(3728) Minimal APIs are FINALLY production-ready - YouTube",
+                                "url": "https://www.youtube.com/watch?v=U9vOng47a4Y"
+                              },
+                              {
+                                "dateAdded": 1769372551047,
+                                "id": "1788",
+                                "index": 17,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(8158) ASP.NET Core (блок 1 часть 1) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=wxxzabHi3Is&list=PLJDCpgYtsGv2EsGVld-f0ZlXt6-p3--mY"
+                              },
+                              {
+                                "dateAdded": 1769553320434,
+                                "id": "1789",
+                                "index": 18,
+                                "parentId": "1770",
+                                "syncing": true,
+                                "title": "(8191) Angular 18 Asp.net 8 Digital Shop - Stripe Payment- Full Tutorial - YouTube",
+                                "url": "https://www.youtube.com/watch?v=-6XCC2vZYho"
+                              }
+                            ],
+                            "dateAdded": 1589747646462,
+                            "dateGroupModified": 1769553320434,
+                            "id": "1770",
+                            "index": 9,
+                            "parentId": "1716",
+                            "syncing": true,
+                            "title": "ASP.Net MVC"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1735426982997,
+                                "id": "1804",
+                                "index": 0,
+                                "parentId": "1803",
+                                "syncing": true,
+                                "title": "(1130) How to Implement Health Checks & Liveness Probes in .NET Core Web API | Step-by-Step Guide - YouTube",
+                                "url": "https://www.youtube.com/watch?v=qIWJuQbuNkQ"
+                              }
+                            ],
+                            "dateAdded": 1735426950248,
+                            "dateGroupModified": 1735426982997,
+                            "id": "1803",
+                            "index": 13,
+                            "parentId": "1716",
+                            "syncing": true,
+                            "title": "Microservices"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1749330911646,
+                                "id": "1809",
+                                "index": 0,
+                                "parentId": "1808",
+                                "syncing": true,
+                                "title": "(4355) C# Асинхронное программирование - YouTube",
+                                "url": "https://www.youtube.com/playlist?list=PLvItDmb0sZw8kaWd6KpLgNeQPJo2EWoG3"
+                              },
+                              {
+                                "dateAdded": 1769372581887,
+                                "id": "1810",
+                                "index": 1,
+                                "parentId": "1808",
+                                "syncing": true,
+                                "title": "(8158) Асинхронное программирование на C# (блок 1) - YouTube",
+                                "url": "https://www.youtube.com/watch?v=jDaGi_ZnGjI&list=PLJDCpgYtsGv3dQ9fSN1eB4zsi6ljoPPD9"
+                              }
+                            ],
+                            "dateAdded": 1749330882482,
+                            "dateGroupModified": 1769372581887,
+                            "id": "1808",
+                            "index": 15,
+                            "parentId": "1716",
+                            "syncing": true,
+                            "title": "Async"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1767212802196,
+                                "id": "1812",
+                                "index": 0,
+                                "parentId": "1811",
+                                "syncing": true,
+                                "title": "(7807) Database Project in Visual Studio 2026 | Microsoft SQL Server - YouTube",
+                                "url": "https://www.youtube.com/watch?v=SHMTRUxPqss"
+                              }
+                            ],
+                            "dateAdded": 1767212783696,
+                            "dateGroupModified": 1767212802196,
+                            "id": "1811",
+                            "index": 16,
+                            "parentId": "1716",
+                            "syncing": true,
+                            "title": "Visua Studio + VS Code"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1774805916942,
+                                "id": "1816",
+                                "index": 0,
+                                "parentId": "1815",
+                                "syncing": true,
+                                "title": ".NET AI Community Standup: Real-World AI Agent Architecture in .NET - YouTube",
+                                "url": "https://www.youtube.com/watch?v=_b2RvYAlyUQ"
+                              }
+                            ],
+                            "dateAdded": 1774805894587,
+                            "dateGroupModified": 1774805916942,
+                            "id": "1815",
+                            "index": 18,
+                            "parentId": "1716",
+                            "syncing": true,
+                            "title": "AI"
+                          },
+                          {
+                            "children": [
+                              {
+                                "dateAdded": 1784470914613,
+                                "id": "45183",
+                                "index": 0,
+                                "parentId": "45182",
+                                "syncing": true,
+                                "title": "(11058) .NET MAUI Community Standup: SkiaSharp 4 has arrived! - YouTube",
+                                "url": "https://www.youtube.com/watch?v=V_EO32C0AlY"
+                              },
+                              {
+                                "dateAdded": 1784471374435,
+                                "id": "45188",
+                                "index": 1,
+                                "parentId": "45182",
+                                "syncing": true,
+                                "title": "(11058) On .NET Live - Fluent UI Blazor: The next step - YouTube",
+                                "url": "https://www.youtube.com/watch?v=CRVLURJjFBk"
+                              },
+                              {
+                                "dateAdded": 1784471400055,
+                                "id": "45189",
+                                "index": 2,
+                                "parentId": "45182",
+                                "syncing": true,
+                                "title": "(11058) Clean Architecture with ASP.NET Core 10 - YouTube",
+                                "url": "https://www.youtube.com/watch?v=rjefnUC9Z90"
+                              },
+                              {
+                                "dateAdded": 1784471432695,
+                                "id": "45190",
+                                "index": 3,
+                                "parentId": "45182",
+                                "syncing": true,
+                                "title": "(11070) On .NET Live - An In-Depth Introduction to Agentics - YouTube",
+                                "url": "https://www.youtube.com/watch?v=LzHo8StEJrg"
+                              },
+                              {
+                                "dateAdded": 1784471476563,
+                                "id": "45191",
+                                "index": 4,
+                                "parentId": "45182",
+                                "syncing": true,
+                                "title": "(11058) ASP.NET Community Standup: Better AI for .NET developers with dotnet/skills - YouTube",
+                                "url": "https://www.youtube.com/watch?v=MamP9YH8ZC0"
+                              },
+                              {
+                                "dateAdded": 1784478299264,
+                                "id": "45208",
+                                "index": 5,
+                                "parentId": "45182",
+                                "syncing": true,
+                                "title": "(11073) Blazor Community Standup: Generative UI with AG-UI & A2UI - YouTube",
+                                "url": "https://www.youtube.com/watch?v=aYe12ryuB4s"
+                              }
+                            ],
+                            "dateAdded": 1784470882955,
+                            "dateGroupModified": 1784478299264,
+                            "id": "45182",
+                            "index": 19,
+                            "parentId": "1716",
+                            "syncing": true,
+                            "title": "@dotnet"
+                          }
+                        ],
+                        "dateAdded": 1599176382720,
+                        "dateGroupModified": 1794701139927,
+                        "id": "1716",
+                        "index": 13,
+                        "parentId": "1210",
+                        "syncing": true,
+                        "title": "C# .Net"
+                      }
+                    ],
+                    "dateAdded": 1599166340665,
+                    "dateGroupModified": 1796216196789,
+                    "id": "1210",
+                    "index": 3,
+                    "parentId": "1198",
+                    "syncing": true,
+                    "title": "Programming"
+                  }
+                ],
+                "dateAdded": 1599166340665,
+                "dateGroupModified": 1790179922832,
+                "id": "1198",
+                "index": 3,
+                "parentId": "433",
+                "syncing": true,
+                "title": "Documents"
+              }
+            ],
+            "dateAdded": 1602616328456,
+            "dateGroupModified": 1793057159975,
+            "id": "433",
+            "index": 5,
+            "parentId": "5",
+            "syncing": true,
+            "title": "MY"
+          }
+        ],
+        "dateAdded": 1777742915007,
+        "dateGroupModified": 1793636720497,
+        "folderType": "bookmarks-bar",
+        "id": "5",
+        "index": 0,
+        "parentId": "0",
+        "syncing": true,
+        "title": "Bookmarks bar"
+      }
+    ],
+    "dateAdded": 1796079931852,
+    "id": "0",
+    "syncing": false,
+    "title": ""
+  }
+]
