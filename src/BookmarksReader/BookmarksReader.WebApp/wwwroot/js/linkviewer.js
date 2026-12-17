@@ -20,6 +20,20 @@ window.linkViewerMixin = {
             },
         };
     },
+    computed: {
+        descriptionPage() {
+            if (!this.viewer.descriptionResultJson) {
+                return null;
+            }
+
+            try {
+                const value = JSON.parse(this.viewer.descriptionResultJson);
+                return value && typeof value.html === 'string' ? value : null;
+            } catch (error) {
+                return null;
+            }
+        },
+    },
     mounted() {
         window.addEventListener('keydown', this.onViewerKeydown);
     },

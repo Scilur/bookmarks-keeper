@@ -23,9 +23,31 @@
                         <span class="text-muted small" v-if="viewer.descriptionIsSuccess === false">collected with errors</span>
                     </div>
 
+                    <template v-if="descriptionPage">
+                        <div class="mb-2" v-if="descriptionPage.title">
+                            <div class="text-muted small">Page title</div>
+                            <div class="fw-semibold">{{ descriptionPage.title }}</div>
+                        </div>
+                        <div class="mb-2" v-if="descriptionPage.keywords && descriptionPage.keywords.length">
+                            <div class="text-muted small">Keywords</div>
+                            <span class="badge bg-light text-dark border me-1 mb-1"
+                                  v-for="keyword in descriptionPage.keywords">{{ keyword }}</span>
+                        </div>
+                        <template v-if="descriptionPage.html">
+                            <div class="text-muted small mb-1">HTML content</div>
+                            <iframe class="w-100 border rounded bg-white" sandbox="" style="height: 320px;"
+                                    v-bind:srcdoc="descriptionPage.html"></iframe>
+                            <details class="mt-2">
+                                <summary class="small text-muted">Cleaned HTML source</summary>
+                                <pre class="bg-light border rounded p-2 small mb-0"
+                                     style="max-height: 320px; overflow: auto; white-space: pre-wrap;">{{ descriptionPage.html }}</pre>
+                            </details>
+                        </template>
+                        <p class="text-muted mb-0" v-else>No static HTML content was found on this page.</p>
+                    </template>
                     <pre class="bg-light border rounded p-2 small mb-0"
                          style="max-height: 320px; overflow: auto; white-space: pre-wrap;"
-                         v-if="viewer.descriptionResultJson">{{ pretty(viewer.descriptionResultJson) }}</pre>
+                         v-else-if="viewer.descriptionResultJson">{{ pretty(viewer.descriptionResultJson) }}</pre>
                     <div v-else-if="viewer.descriptionErrorsJson">
                         <p class="text-muted small mb-1">No result, the processor reported errors:</p>
                         <pre class="bg-light border rounded p-2 small mb-0 text-danger"
@@ -42,7 +64,7 @@
                 <div class="alert alert-warning py-2 mb-0" v-else-if="viewer.transcriptError">
                     {{ viewer.transcriptError }}
                 </div>
-                <div class="alert alert-warning py-2 mb-0" v-else-if="viewer.transcript.status === 'Unavailable'">
+                <div class="alert alert-warning py-2 mb-0" v-else-if="viewer.transcript && viewer.transcript.status === 'Unavailable'">
                     No transcript available for this video: {{ unavailableMessage(viewer.transcript) || 'the collector reported none' }}
                 </div>
                 <template v-else-if="viewer.transcript">

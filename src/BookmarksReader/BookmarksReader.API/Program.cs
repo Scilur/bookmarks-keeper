@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BookmarksReader.Services.Descriptions;
+using BookmarksReader.Services.Descriptions.Html;
 using BookmarksReader.Services.Descriptions.Youtube;
 using BookmarksReader.Services;
 using BookmarksReader.DAL.Storage;
@@ -90,6 +91,7 @@ builder.Services.AddSingleton<ILinkProcessorFactory>(provider =>
                 TimeSpan.FromSeconds(youtube.DelayMinSeconds),
                 TimeSpan.FromSeconds(youtube.DelayMaxSeconds));
         }),
+        new HtmlPageProcessor(),
     });
 });
 builder.Services.AddSingleton<DescriptionCollector>();
