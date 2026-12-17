@@ -14,6 +14,8 @@
         <div class="navbar-nav me-auto">
             <a class="nav-link" asp-controller="Imports" asp-action="Index">Imports</a>
             <a class="nav-link" asp-controller="Jobs" asp-action="Index">Jobs</a>
+            <a class="nav-link" asp-controller="Statistics" asp-action="Index">Statistics</a>
+            <a class="nav-link" asp-controller="Configuration" asp-action="Index">Configuration</a>
         </div>
         @if (User.Identity?.IsAuthenticated == true)
         {

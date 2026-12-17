@@ -1,0 +1,59 @@
+@{
+    ViewData["Title"] = "Configuration";
+}
+
+<div id="app" v-cloak>
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h1 class="h3 mb-0">Configuration</h1>
+        <button class="btn btn-sm btn-outline-secondary" v-on:click="load" v-bind:disabled="busy">
+            {{ loading ? 'Loading…' : 'Reload' }}
+        </button>
+    </div>
+
+    <div class="alert alert-danger" v-if="error">{{ error }}</div>
+    <div class="alert alert-success py-2" v-if="message">{{ message }}</div>
+
+    <div class="card shadow-sm">
+        <div class="card-header bg-white d-flex align-items-center justify-content-between">
+            <span>YouTube API</span>
+            <span class="badge bg-light text-dark border">Current: {{ current.min }}–{{ current.max }} s</span>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small">
+                A random pause between these bounds is applied after every request to the YouTube API.
+                The values are read from the settings file when a new processing run starts.
+            </p>
+
+            <div class="row g-3">
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="delay-min">Minimum delay, seconds</label>
+                    <input id="delay-min" class="form-control" type="number" min="0" step="0.5"
+                           v-model="form.min" v-bind:disabled="busy" v-on:input="clearMessages" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label" for="delay-max">Maximum delay, seconds</label>
+                    <input id="delay-max" class="form-control" type="number" min="0" step="0.5"
+                           v-model="form.max" v-bind:disabled="busy" v-on:input="clearMessages" />
+                </div>
+            </div>
+
+            <div class="alert alert-warning py-2 mt-3 mb-0" v-if="validation">{{ validation }}</div>
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button class="btn btn-primary" v-on:click="save" v-bind:disabled="busy || !!validation">
+                    {{ busy ? 'Saving…' : 'Save' }}
+                </button>
+                <button class="btn btn-outline-secondary" v-on:click="resetDefaults" v-bind:disabled="busy">
+                    Reset to 1 / 5
+                </button>
+                <span class="text-muted small align-self-center" v-if="file">
+                    Stored in <code>{{ file }}</code>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/configuration.js" asp-append-version="true"></script>
+}

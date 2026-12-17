@@ -1,0 +1,135 @@
+@{
+    ViewData["Title"] = "Statistics";
+}
+
+<div id="app" v-cloak>
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h1 class="h3 mb-0">Statistics</h1>
+        <div class="d-flex gap-2">
+            <select class="form-select form-select-sm" style="width: auto;" v-model="selectedCode" v-on:change="load">
+                <option value="ALL">All imports</option>
+                <option v-for="item in imports" v-bind:value="item.code">{{ item.code }}</option>
+            </select>
+            <button class="btn btn-sm btn-outline-secondary" v-on:click="load" v-bind:disabled="loading">
+                {{ loading ? 'Loading…' : 'Refresh' }}
+            </button>
+        </div>
+    </div>
+
+    <div class="alert alert-danger" v-if="error">{{ error }}</div>
+
+    <div class="text-muted small mb-3" v-if="title">{{ title }}</div>
+
+    <div v-if="stats">
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-uppercase text-muted small">Folders</div>
+                        <div class="h3 mb-0">{{ stats.folders.toLocaleString() }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-uppercase text-muted small">Links</div>
+                        <div class="h3 mb-0">{{ stats.links.toLocaleString() }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="text-uppercase text-muted small">Last processed</div>
+                        <div class="h5 mb-0" v-if="stats.lastProcessedAt">{{ formatUtc(stats.lastProcessedAt) }}</div>
+                        <div class="h6 mb-0 text-muted" v-else>never</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-3">
+            <div class="card-header bg-white">All time</div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between">
+                        <span>Successful</span>
+                        <span>
+                            <strong>{{ stats.successTotal.toLocaleString() }}</strong>
+                            <span class="text-muted ms-1">({{ percent(stats.successTotal) }})</span>
+                        </span>
+                    </div>
+                    <div class="progress mt-1" style="height: 10px;">
+                        <div class="progress-bar bg-success" v-bind:style="{ width: percentOfLinks(stats.successTotal) }"></div>
+                    </div>
+                </div>
+
+                <div class="mb-0">
+                    <div class="d-flex justify-content-between">
+                        <span>Failed</span>
+                        <span>
+                            <strong>{{ stats.failedTotal.toLocaleString() }}</strong>
+                            <span class="text-muted ms-1">({{ percent(stats.failedTotal) }})</span>
+                        </span>
+                    </div>
+                    <div class="progress mt-1" style="height: 10px;">
+                        <div class="progress-bar bg-danger" v-bind:style="{ width: percentOfLinks(stats.failedTotal) }"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-3" v-if="stats.lastProcessedAt">
+            <div class="card-header bg-white">
+                Since the last processed record ({{ formatUtc(stats.lastProcessedAt) }})
+            </div>
+            <div class="card-body">
+                <div class="row g-4">
+                    <div class="col-12 col-md-6">
+                        <h2 class="h6 text-uppercase text-muted">Last 24 hours</h2>
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                                <tr>
+                                    <td>Successful</td>
+                                    <td class="text-end">{{ stats.successLast24Hours.toLocaleString() }}</td>
+                                    <td class="text-end text-muted">{{ percent(stats.successLast24Hours) }}</td>
+                                </tr>
+                                <tr>
+                                    <td>Failed</td>
+                                    <td class="text-end">{{ stats.failedLast24Hours.toLocaleString() }}</td>
+                                    <td class="text-end text-muted">{{ percent(stats.failedLast24Hours) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <h2 class="h6 text-uppercase text-muted">Last hour</h2>
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                                <tr>
+                                    <td>Successful</td>
+                                    <td class="text-end">{{ stats.successLastHour.toLocaleString() }}</td>
+                                    <td class="text-end text-muted">{{ percent(stats.successLastHour) }}</td>
+                                </tr>
+                                <tr>
+                                    <td>Failed</td>
+                                    <td class="text-end">{{ stats.failedLastHour.toLocaleString() }}</td>
+                                    <td class="text-end text-muted">{{ percent(stats.failedLastHour) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert alert-secondary mt-3 mb-0" v-else>
+            No descriptions have been processed yet.
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/statistics.js" asp-append-version="true"></script>
+}

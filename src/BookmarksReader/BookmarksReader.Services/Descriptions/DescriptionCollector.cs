@@ -1,4 +1,4 @@
-﻿using BookmarksReader.DAL.Storage;
+using BookmarksReader.DAL.Storage;
 
 namespace BookmarksReader.Services.Descriptions;
 
@@ -7,10 +7,9 @@ namespace BookmarksReader.Services.Descriptions;
 /// finds a processor for every URL through the factory and stores the produced results.
 /// </summary>
 /// <remarks>
-/// The run can be interrupted at any moment. Rows left in <c>InProcess</c> are moved back to
+/// A run can be limited to one import: only descriptions that belong to its bookmarks are taken.
+/// The run can be interrupted at any moment; rows left in <c>InProcess</c> are moved back to
 /// <c>NotProcessed</c> by the next run, while rows already in <c>Processed</c> are never touched.
-/// A description is shared by every bookmark with the same URL, so a finished description is
-/// linked to all matching bookmarks instead of being collected again.
 /// </remarks>
 public sealed class DescriptionCollector
 {
@@ -26,26 +25,43 @@ public sealed class DescriptionCollector
         _processorFactory = processorFactory;
     }
 
-    /// <summary>Runs the collection until no pending description is left.</summary>
-    public DescriptionCollectionResult Collect(CancellationToken cancellationToken = default)
+    /// <summary>Runs the collection over every import until no pending description is left.</summary>
+    public DescriptionCollectionResult Collect(CancellationToken cancellationToken = default) =>
+        Collect(documentId: null, progress: null, resetInProcess: true, cancellationToken);
+
+    /// <summary>
+    /// Runs the collection for one import (<paramref name="documentId"/> is <see langword="null"/>
+    /// for all imports) and reports progress after every handled item.
+    /// </summary>
+    public DescriptionCollectionResult Collect(
+        long? documentId,
+        IProgress<DescriptionCollectionProgress>? progress,
+        bool resetInProcess,
+        CancellationToken cancellationToken = default)
     {
-        var resetToPending = _store.ResetInProcessDescriptions();
-        var created = _store.CreateDescriptionsForUnlinkedBookmarks();
+        var resetToPending = resetInProcess ? _store.ResetInProcessDescriptions() : 0;
+        var created = _store.CreateDescriptionsForUnlinkedBookmarks(documentId);
+        var total = _store.CountPendingDescriptions(documentId);
 
         var processed = 0;
         var failed = 0;
         var unsupported = 0;
         var reused = 0;
+        var completed = 0;
+
+        progress?.Report(new DescriptionCollectionProgress(completed, total, processed, failed, unsupported, reused, created));
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var item = _store.GetNextPendingDescription();
+            var item = _store.GetNextPendingDescription(documentId);
             if (item is null)
             {
                 break;
             }
+
+            var handled = false;
 
             // The same URL may already have a finished description; then this row is redundant.
             if (_store.FindProcessedDescriptionId(item.Url, item.Id) is { } descriptionId)
@@ -53,46 +69,59 @@ public sealed class DescriptionCollector
                 _store.LinkBookmarksToDescription(descriptionId, item.Url);
                 _store.DeleteDescription(item.Id);
                 reused++;
-                continue;
+                handled = true;
+            }
+            else if (_store.MarkDescriptionInProcess(item.Id))
+            {
+                var processor = _processorFactory.GetProcessor(item.Url);
+
+                if (processor is null)
+                {
+                    // No processor accepts this URL: the link is finished without any result.
+                    _store.CompleteDescription(item.Id, content: null, isSuccess: false, errors: null, DateTimeOffset.UtcNow);
+                    _store.LinkBookmarksToDescription(item.Id, item.Url);
+                    processed++;
+                    failed++;
+                    unsupported++;
+                }
+                else
+                {
+                    LinkProcessingResult result;
+                    try
+                    {
+                        result = processor.Process(item.Url, cancellationToken);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        // The run stops in the middle of an item: hand the row back instead of
+                        // leaving it in InProcess until the next API start.
+                        _store.ReturnDescriptionToPending(item.Id);
+                        throw;
+                    }
+                    catch (Exception exception)
+                    {
+                        // A crashing processor must not leave the row stuck in InProcess.
+                        result = LinkProcessingResult.Failed(exception.Message);
+                    }
+
+                    _store.CompleteDescription(item.Id, result.Description, result.IsSuccess, result.Errors, DateTimeOffset.UtcNow);
+                    _store.LinkBookmarksToDescription(item.Id, item.Url);
+
+                    processed++;
+                    if (!result.IsSuccess)
+                    {
+                        failed++;
+                    }
+                }
+
+                handled = true;
             }
 
-            if (!_store.MarkDescriptionInProcess(item.Id))
+            if (handled)
             {
-                // The row was taken by another run; leave it to that run.
-                continue;
-            }
-
-            var processor = _processorFactory.GetProcessor(item.Url);
-
-            if (processor is null)
-            {
-                // No processor accepts this URL: the link is finished without any result.
-                _store.CompleteDescription(item.Id, content: null, isSuccess: false, errors: null, DateTimeOffset.UtcNow);
-                _store.LinkBookmarksToDescription(item.Id, item.Url);
-                processed++;
-                failed++;
-                unsupported++;
-                continue;
-            }
-
-            LinkProcessingResult result;
-            try
-            {
-                result = processor.Process(item.Url);
-            }
-            catch (Exception exception)
-            {
-                // A crashing processor must not leave the row stuck in InProcess.
-                result = LinkProcessingResult.Failed(exception.Message);
-            }
-
-            _store.CompleteDescription(item.Id, result.Description, result.IsSuccess, result.Errors, DateTimeOffset.UtcNow);
-            _store.LinkBookmarksToDescription(item.Id, item.Url);
-
-            processed++;
-            if (!result.IsSuccess)
-            {
-                failed++;
+                completed++;
+                progress?.Report(new DescriptionCollectionProgress(
+                    completed, total, processed, failed, unsupported, reused, created));
             }
         }
 

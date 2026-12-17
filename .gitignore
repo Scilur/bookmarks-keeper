@@ -6,3 +6,5 @@ obj/
 *.db-shm
 *.db-wal
 *.log
+configuration.json
+configuration.json.tmp

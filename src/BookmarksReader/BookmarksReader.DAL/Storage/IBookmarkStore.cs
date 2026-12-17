@@ -1,4 +1,4 @@
-﻿using BookmarksReader.DAL.Bookmarks;
+using BookmarksReader.DAL.Bookmarks;
 
 namespace BookmarksReader.DAL.Storage;
 
@@ -11,6 +11,21 @@ public interface IBookmarkStore
     /// <summary>Imports a parsed bookmarks file under a unique code and returns the document identifier.</summary>
     /// <exception cref="DuplicateImportCodeException">An import with this code already exists.</exception>
     long Import(BookmarksData data, string code);
+
+    /// <summary>Writes the document with its metadata and collected descriptions as JSON.</summary>
+    void ExportJsonWithDescriptions(long documentId, Stream destination);
+
+    /// <summary>
+    /// Writes collected descriptions and transcripts as a metadata document; every import when
+    /// <paramref name="documentId"/> is <see langword="null"/>. The part selects the sections.
+    /// </summary>
+    void ExportMetadata(long? documentId, string? code, MetadataPart part, Stream destination);
+
+    /// <summary>
+    /// Merges a metadata document into the database; the later copy of a row wins. Only the
+    /// sections named by <paramref name="part"/> are applied.
+    /// </summary>
+    MetadataImportResult ImportMetadata(Stream source, MetadataPart part);
 
     /// <summary>List of imported documents, newest first.</summary>
     IReadOnlyList<StoredDocument> GetDocuments();
@@ -32,10 +47,22 @@ public interface IBookmarkStore
     int ResetInProcessDescriptions();
 
     /// <summary>Creates pending descriptions for bookmarks that have none.</summary>
-    int CreateDescriptionsForUnlinkedBookmarks();
+    int CreateDescriptionsForUnlinkedBookmarks(long? documentId = null);
 
     /// <summary>Returns the next pending description by identifier.</summary>
-    DescriptionWorkItem? GetNextPendingDescription();
+    DescriptionWorkItem? GetNextPendingDescription(long? documentId = null);
+
+    /// <summary>
+    /// Number of records a collection run would handle: queued descriptions plus links without any
+    /// description. Zero means the run would finish immediately.
+    /// </summary>
+    int CountPendingWork(long? documentId);
+
+    /// <summary>Number of descriptions stored as failed for the import (or for all imports).</summary>
+    int CountFailedDescriptions(long? documentId);
+
+    /// <summary>Moves one <c>InProcess</c> description back to <c>NotProcessed</c>.</summary>
+    bool ReturnDescriptionToPending(long descriptionId);
 
     /// <summary>Marks a pending description as being processed right now.</summary>
     bool MarkDescriptionInProcess(long descriptionId);
@@ -58,11 +85,20 @@ public interface IBookmarkStore
     /// <summary>Returns the stored transcript of a video, or <see langword="null"/>.</summary>
     TranscriptRecord? GetTranscript(string videoId);
 
+    /// <summary>Status of the stored transcript for each of the given video identifiers.</summary>
+    IReadOnlyDictionary<string, string> GetTranscriptStatuses(IReadOnlyCollection<string> videoIds);
+
+    /// <summary>Transcript backlog of one scope, counted by distinct YouTube video.</summary>
+    TranscriptWorkInfo CountTranscriptWork(long? documentId);
+
+    /// <summary>Transcript of the video a bookmark points to, if one was captured.</summary>
+    TranscriptRecord? GetTranscriptByBookmark(long bookmarkId);
+
     /// <summary>Number of bookmarks that point to the same video (same URL or containing the video id).</summary>
     int CountBookmarksForVideo(string url, string videoId);
 
     /// <summary>Bookmarks of one import, paged and optionally filtered by title or URL.</summary>
-    PagedResult<BookmarkRow> GetBookmarks(long documentId, int page, int pageSize, string? search);
+    PagedResult<BookmarkRow> GetBookmarks(long documentId, int page, int pageSize, string? search, long? folderId = null);
 
     /// <summary>One bookmark with the fields shown in the detail form.</summary>
     BookmarkRow? GetBookmark(long bookmarkId);
@@ -73,6 +109,12 @@ public interface IBookmarkStore
     /// <summary>Folders of one import, paged and optionally filtered by title.</summary>
     PagedResult<FolderRow> GetFolders(long documentId, int page, int pageSize, string? search);
 
+    /// <summary>
+    /// Direct children of a folder (roots when <paramref name="parentId"/> is <see langword="null"/>)
+    /// with the counters of their own level.
+    /// </summary>
+    IReadOnlyList<FolderChildRow> GetFolderChildren(long documentId, long? parentId);
+
     /// <summary>One folder with the fields shown in the detail form.</summary>
     FolderRow? GetFolder(long folderId);
 
@@ -81,6 +123,11 @@ public interface IBookmarkStore
 
     /// <summary>Descriptions linked to the bookmarks of one import, paged and filtered.</summary>
     PagedResult<DescriptionRow> GetDescriptions(long documentId, int page, int pageSize, string? search, string? status);
+
+    /// <summary>
+    /// Descriptions of YouTube videos without transcripts, optionally restricted to an import code.
+    /// </summary>
+    IReadOnlyList<DescriptionWithoutTranscriptRow> GetDescriptionsWithoutTranscript(int take, string importCode);
 
     /// <summary>One description with the stored JSON result and error text.</summary>
     DescriptionDetail? GetDescription(long descriptionId);
@@ -92,4 +139,31 @@ public interface IBookmarkStore
 
     /// <summary>All import codes currently stored.</summary>
     IReadOnlyList<string> GetImportCodes();
+    /// <summary>Number of pending descriptions that belong to the import (or to all imports).</summary>
+    int CountPendingDescriptions(long? documentId);
+
+    /// <summary>Creates a run row for a background job and returns its identifier.</summary>
+    long CreateJobRun(string jobType, string? mode, long? documentId, string? documentCode, DateTimeOffset startedAt);
+
+    /// <summary>Finishes a job run with the collected counters.</summary>
+    bool FinishJobRun(long runId, string status, DateTimeOffset finishedAt, int processed, int failed, int unsupported, int created, int reused, string? error);
+
+    /// <summary>
+    /// Moves the descriptions of one import back to the queue and unlinks them from its bookmarks.
+    /// With <paramref name="onlyFailed"/> only rows stored with <c>is_success = 0</c> are reset.
+    /// Returns the number of affected descriptions.
+    /// </summary>
+    int ResetDescriptionsForDocument(long documentId, bool onlyFailed);
+
+    /// <summary>Deletes one finished job run; a running run is kept.</summary>
+    bool DeleteJobRun(long runId);
+
+    /// <summary>Deletes every finished job run; returns the number of removed rows.</summary>
+    int ClearJobRuns();
+
+    /// <summary>Recent job runs, newest first.</summary>
+    IReadOnlyList<JobRunRecord> GetJobRuns(int take);
+
+    /// <summary>Marks runs left in <c>Running</c> by a previous process as <c>Interrupted</c>.</summary>
+    int MarkRunningJobRunsInterrupted(DateTimeOffset finishedAt);
 }
