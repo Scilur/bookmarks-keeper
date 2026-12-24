@@ -29,7 +29,7 @@ public sealed partial class SqliteBookmarkStore
             countCommand.CommandText = """
                 SELECT COUNT(*)
                 FROM descriptions d
-                WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.description_id = d.id AND b.document_id = $document)
+                WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.document_id = $document AND b.url = d.url)
                   AND ($status IS NULL OR d.status = $status)
                   AND ($search IS NULL OR d.url LIKE $search);
                 """;
@@ -41,12 +41,12 @@ public sealed partial class SqliteBookmarkStore
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT d.id, d.url, d.status, d.is_success, d.processed_at,
-                   (SELECT COUNT(*) FROM bookmarks b WHERE b.description_id = d.id) AS bookmark_count,
+            SELECT d.id, d.url, d.video_id, d.status, d.is_success, d.processed_at,
+                   (SELECT COUNT(*) FROM bookmarks b WHERE b.document_id = $document AND b.url = d.url) AS bookmark_count,
                    d.result_json IS NOT NULL AS has_result,
                    d.errors_json IS NOT NULL AS has_errors
             FROM descriptions d
-            WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.description_id = d.id AND b.document_id = $document)
+            WHERE EXISTS (SELECT 1 FROM bookmarks b WHERE b.document_id = $document AND b.url = d.url)
               AND ($status IS NULL OR d.status = $status)
               AND ($search IS NULL OR d.url LIKE $search)
             ORDER BY d.id DESC
@@ -66,15 +66,111 @@ public sealed partial class SqliteBookmarkStore
             items.Add(new DescriptionRow(
                 Id: reader.GetInt64(0),
                 Url: reader.GetString(1),
-                Status: reader.GetString(2),
-                IsSuccess: reader.IsDBNull(3) ? null : reader.GetInt64(3) == 1,
-                ProcessedAt: ParseTimestamp(reader.IsDBNull(4) ? null : reader.GetString(4)),
-                BookmarkCount: reader.GetInt32(5),
-                HasResult: reader.GetInt32(6) == 1,
-                HasErrors: reader.GetInt32(7) == 1));
+                VideoId: reader.IsDBNull(2) ? null : reader.GetString(2),
+                Status: reader.GetString(3),
+                IsSuccess: reader.IsDBNull(4) ? null : reader.GetInt64(4) == 1,
+                ProcessedAt: ParseTimestamp(reader.IsDBNull(5) ? null : reader.GetString(5)),
+                BookmarkCount: reader.GetInt32(6),
+                HasResult: reader.GetInt32(7) == 1,
+                HasErrors: reader.GetInt32(8) == 1));
         }
 
         return new PagedResult<DescriptionRow>(items, total, page, pageSize);
+    }
+
+    /// <summary>
+    /// First description for each YouTube video without a transcript, optionally restricted to an import code.
+    /// </summary>
+    public IReadOnlyList<DescriptionWithoutTranscriptRow> GetDescriptionsWithoutTranscript(int take, string importCode)
+    {
+        Initialize();
+
+        take = Math.Clamp(take, 1, 1000);
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            WITH candidate_ids AS (
+                SELECT MIN(d.id) AS id
+                FROM descriptions d
+                WHERE d.video_id IS NOT NULL
+                  AND d.video_id <> ''
+                  AND (
+                    $importCode = 'ALL'
+                    OR EXISTS (
+                        SELECT 1
+                        FROM bookmarks b
+                        JOIN documents doc ON doc.id = b.document_id
+                        WHERE doc.code = $importCode
+                          AND (b.url = d.url
+                               OR (d.parent_description_id IS NOT NULL
+                                   AND b.description_id = d.parent_description_id))
+                    )
+                  )
+                  AND NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.video_id = d.video_id)
+                GROUP BY d.video_id
+                ORDER BY MIN(d.id)
+                LIMIT $take
+            )
+            SELECT d.id, d.url, d.video_id, d.status, d.is_success, d.processed_at
+            FROM candidate_ids c
+            JOIN descriptions d ON d.id = c.id
+            ORDER BY d.id;
+            """;
+        command.Parameters.AddWithValue("$take", take);
+        command.Parameters.AddWithValue("$importCode", importCode);
+
+        var items = new List<DescriptionWithoutTranscriptRow>();
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            items.Add(new DescriptionWithoutTranscriptRow(
+                Id: reader.GetInt64(0),
+                Url: reader.GetString(1),
+                VideoId: reader.GetString(2),
+                Status: reader.GetString(3),
+                IsSuccess: reader.IsDBNull(4) ? null : reader.GetInt64(4) == 1,
+                ProcessedAt: reader.IsDBNull(5) ? null : ParseTimestamp(reader.GetString(5))));
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// Videos stored as child descriptions of a collection description, in display order, with
+    /// the transcript status of each video.
+    /// </summary>
+    public IReadOnlyList<DescriptionVideoRow> GetDescriptionChildren(long descriptionId)
+    {
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT d.id, d.url, d.video_id, d.position, d.result_json, t.status
+            FROM descriptions d
+            LEFT JOIN transcripts t ON t.video_id = d.video_id
+            WHERE d.parent_description_id = $parent
+            ORDER BY d.position, d.id;
+            """;
+        command.Parameters.AddWithValue("$parent", descriptionId);
+
+        var items = new List<DescriptionVideoRow>();
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            items.Add(new DescriptionVideoRow(
+                Id: reader.GetInt64(0),
+                Url: reader.GetString(1),
+                VideoId: reader.IsDBNull(2) ? null : reader.GetString(2),
+                Position: reader.GetInt32(3),
+                ResultJson: reader.IsDBNull(4) ? null : reader.GetString(4),
+                TranscriptStatus: reader.IsDBNull(5) ? null : reader.GetString(5)));
+        }
+
+        return items;
     }
 
     /// <summary>One description with the stored JSON result and error text.</summary>
@@ -85,7 +181,7 @@ public sealed partial class SqliteBookmarkStore
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT d.id, d.url, d.status, d.is_success, d.result_json, d.errors_json,
+            SELECT d.id, d.url, d.video_id, d.status, d.is_success, d.result_json, d.errors_json,
                    d.created_at, d.processed_at,
                    (SELECT COUNT(*) FROM bookmarks b WHERE b.description_id = d.id) AS bookmark_count
             FROM descriptions d
@@ -102,13 +198,14 @@ public sealed partial class SqliteBookmarkStore
         return new DescriptionDetail(
             Id: reader.GetInt64(0),
             Url: reader.GetString(1),
-            Status: reader.GetString(2),
-            IsSuccess: reader.IsDBNull(3) ? null : reader.GetInt64(3) == 1,
-            ResultJson: reader.IsDBNull(4) ? null : reader.GetString(4),
-            ErrorsJson: reader.IsDBNull(5) ? null : reader.GetString(5),
-            CreatedAt: ParseTimestamp(reader.GetString(6))!.Value,
-            ProcessedAt: ParseTimestamp(reader.IsDBNull(7) ? null : reader.GetString(7)),
-            BookmarkCount: reader.GetInt32(8));
+            VideoId: reader.IsDBNull(2) ? null : reader.GetString(2),
+            Status: reader.GetString(3),
+            IsSuccess: reader.IsDBNull(4) ? null : reader.GetInt64(4) == 1,
+            ResultJson: reader.IsDBNull(5) ? null : reader.GetString(5),
+            ErrorsJson: reader.IsDBNull(6) ? null : reader.GetString(6),
+            CreatedAt: ParseTimestamp(reader.GetString(7))!.Value,
+            ProcessedAt: ParseTimestamp(reader.IsDBNull(8) ? null : reader.GetString(8)),
+            BookmarkCount: reader.GetInt32(9));
     }
 
     private static DateTimeOffset? ParseTimestamp(string? value) =>

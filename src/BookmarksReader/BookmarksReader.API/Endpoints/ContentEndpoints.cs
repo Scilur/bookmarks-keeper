@@ -1,4 +1,6 @@
-﻿using BookmarksReader.API.Contracts;
+﻿using System.Text;
+using System.Text.Json;
+using BookmarksReader.API.Contracts;
 using BookmarksReader.DAL.Storage;
 using BookmarksReader.Services;
 
@@ -14,9 +16,10 @@ public static class ContentEndpoints
             int? page,
             int? pageSize,
             string? search,
+            long? folderId,
             LibraryService library) =>
         {
-            var result = library.GetBookmarks(code, page ?? 1, pageSize ?? 50, search);
+            var result = library.GetBookmarks(code, page ?? 1, pageSize ?? 50, search, folderId);
             return result is null
                 ? Results.NotFound(new { error = $"There is no import with code \"{code}\"." })
                 : Results.Ok(result);
@@ -37,6 +40,43 @@ public static class ContentEndpoints
             return library.UpdateBookmarkTitle(id, request.Title.Trim())
                 ? Results.NoContent()
                 : Results.NotFound(new { error = $"There is no bookmark {id}." });
+        });
+
+        app.MapGet("/api/imports/{code}/export", (string code, LibraryService library) =>
+        {
+            var content = library.ExportWithDescriptions(code);
+
+            return content is null
+                ? Results.NotFound(new { error = $"There is no import with code \"{code}\"." })
+                : Results.File(content, "application/json; charset=utf-8", $"{code}.json");
+        });
+
+        app.MapGet("/api/metadata/export", (string? code, MetadataService metadata) =>
+            ExportMetadata(code, MetadataPart.All, metadata));
+
+        app.MapGet("/api/metadata/descriptions/export", (string? code, MetadataService metadata) =>
+            ExportMetadata(code, MetadataPart.Descriptions, metadata));
+
+        app.MapGet("/api/metadata/transcripts/export", (string? code, MetadataService metadata) =>
+            ExportMetadata(code, MetadataPart.Transcripts, metadata));
+
+        app.MapPost("/api/metadata/import", (HttpRequest request, MetadataService metadata) =>
+            ImportMetadata(request, MetadataPart.All, metadata));
+
+        app.MapPost("/api/metadata/descriptions/import", (HttpRequest request, MetadataService metadata) =>
+            ImportMetadata(request, MetadataPart.Descriptions, metadata));
+
+        app.MapPost("/api/metadata/transcripts/import", (HttpRequest request, MetadataService metadata) =>
+            ImportMetadata(request, MetadataPart.Transcripts, metadata));
+        app.MapGet("/api/imports/{code}/folders/children", (
+            string code,
+            long? parentId,
+            LibraryService library) =>
+        {
+            var result = library.GetFolderChildren(code, parentId);
+            return result is null
+                ? Results.NotFound(new { error = $"There is no import with code \"{code}\"." })
+                : Results.Ok(result);
         });
 
         app.MapGet("/api/imports/{code}/folders", (
@@ -87,6 +127,9 @@ public static class ContentEndpoints
             library.GetDescription(id) is { } description
                 ? Results.Ok(description)
                 : Results.NotFound(new { error = $"There is no description {id}." }));
+
+        app.MapGet("/api/descriptions/{id:long}/videos", (long id, LibraryService library) =>
+            Results.Ok(library.GetDescriptionVideos(id)));
         app.MapDelete("/api/bookmarks/{id:long}", (long id, LibraryService library) =>
             library.DeleteBookmark(id)
                 ? Results.NoContent()
@@ -106,6 +149,8 @@ public static class ContentEndpoints
             var form = await request.ReadFormAsync();
             var file = form.Files.GetFile("file");
             var code = form["code"].ToString();
+            var overwrite = bool.TryParse(form["overwrite"], out var overwriteValue) && overwriteValue;
+            var overrideCode = bool.TryParse(form["overrideCode"], out var overrideValue) && overrideValue;
 
             if (file is null || file.Length == 0)
             {
@@ -126,8 +171,23 @@ public static class ContentEndpoints
                     await file.CopyToAsync(stream);
                 }
 
-                var result = service.ImportWithUniqueCode(path, code);
-                return Results.Ok(new { documentId = result.DocumentId, code = result.Code, renamed = result.Renamed });
+                var result = service.ImportFile(path, code, overwrite, overrideCode);
+                return Results.Ok(new
+                {
+                    documentId = result.DocumentId,
+                    code = result.Code,
+                    renamed = result.Renamed,
+                    descriptions = result.Descriptions,
+                });
+            }
+            catch (ImportCodeConflictException exception)
+            {
+                return Results.Conflict(new
+                {
+                    error = exception.Message,
+                    codeExists = exception.Code,
+                    suggestedCode = exception.SuggestedCode,
+                });
             }
             catch (DuplicateImportCodeException exception)
             {
@@ -152,5 +212,70 @@ public static class ContentEndpoints
                 }
             }
         });
+    }
+    private static IResult ExportMetadata(string? code, MetadataPart part, MetadataService metadata)
+    {
+        var content = metadata.Export(code, part);
+
+        if (content is null)
+        {
+            return Results.NotFound(new { error = $"There is no import with code \"{code}\"." });
+        }
+
+        return Results.File(
+            Encoding.UTF8.GetBytes(content),
+            "application/json; charset=utf-8",
+            MetadataFileName(code, part));
+    }
+
+    private static async Task<IResult> ImportMetadata(
+        HttpRequest request,
+        MetadataPart part,
+        MetadataService metadata)
+    {
+        if (!request.HasFormContentType)
+        {
+            return Results.BadRequest(new { error = "A multipart/form-data request is required." });
+        }
+
+        var form = await request.ReadFormAsync();
+        var file = form.Files.GetFile("file");
+
+        if (file is null || file.Length == 0)
+        {
+            return Results.BadRequest(new { error = $"A JSON file with {MetadataPartName(part)} is required." });
+        }
+
+        await using var stream = file.OpenReadStream();
+
+        try
+        {
+            return Results.Ok(metadata.Import(stream, part));
+        }
+        catch (InvalidDataException exception)
+        {
+            return Results.BadRequest(new { error = exception.Message });
+        }
+        catch (JsonException)
+        {
+            return Results.BadRequest(new { error = "The file is not valid JSON." });
+        }
+    }
+
+    /// <summary>Lower-case name of the part, used in file names and messages.</summary>
+    private static string MetadataPartName(MetadataPart part) => part switch
+    {
+        MetadataPart.Descriptions => "descriptions",
+        MetadataPart.Transcripts => "transcripts",
+        _ => "metadata",
+    };
+
+    private static string MetadataFileName(string? code, MetadataPart part)
+    {
+        var all = string.IsNullOrWhiteSpace(code) ||
+                  string.Equals(code, ReservedCodes.AllImports, StringComparison.Ordinal);
+        var prefix = MetadataPartName(part);
+
+        return all ? $"{prefix}-all.json" : $"{prefix}-{code}.json";
     }
 }

@@ -17,7 +17,10 @@
         }
 
         if (!response.ok) {
-            throw new Error(body && body.error ? body.error : `Request failed with ${response.status}.`);
+            const error = new Error(body && body.error ? body.error : `Request failed with ${response.status}.`);
+            error.status = response.status;
+            error.body = body;
+            throw error;
         }
 
         return body;

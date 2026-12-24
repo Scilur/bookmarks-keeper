@@ -1,0 +1,218 @@
+<div class="modal fade show d-block" tabindex="-1" role="dialog" style="background: rgba(0, 0, 0, 0.5);"
+     v-if="viewer.visible" v-on:click.self="closeViewer">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title text-truncate">{{ viewer.title || viewer.url || 'Link' }}</h5>
+                <button type="button" class="btn-close" aria-label="Close" v-on:click="closeViewer"></button>
+            </div>
+            <div class="modal-body">
+                <div class="text-muted" v-if="viewer.loading">Loading the description…</div>
+                <div class="alert alert-danger py-2 mb-0" v-else-if="viewer.error">{{ viewer.error }}</div>
+                <div v-else>
+                    <div class="mb-2" v-if="viewer.url">
+                        <div class="text-muted small">URL</div>
+                        <a v-bind:href="viewer.url" target="_blank" rel="noreferrer" class="text-break">{{ viewer.url }}</a>
+                    </div>
+
+                    <div class="mb-3 d-flex align-items-center gap-2">
+                        <span class="badge" v-bind:class="descriptionClass(viewer)">
+                            {{ viewer.descriptionStatus || 'none' }}
+                        </span>
+                        <span class="text-muted small" v-if="viewer.descriptionIsSuccess === true">collected successfully</span>
+                        <span class="text-muted small" v-if="viewer.descriptionIsSuccess === false">collected with errors</span>
+                    </div>
+
+                    <template v-if="descriptionCollection">
+                        <div class="mb-2" v-if="descriptionCollection.title">
+                            <div class="text-muted small">
+                                YouTube {{ descriptionCollection.kind }}
+                            </div>
+                            <div class="fw-semibold">{{ descriptionCollection.title }}</div>
+                        </div>
+                        <div class="text-muted small mb-2 d-flex flex-wrap gap-2"
+                             v-if="descriptionCollection.channelTitle || descriptionCollection.publishedAt
+                                   || descriptionCollection.itemCount !== null && descriptionCollection.itemCount !== undefined
+                                   || collectionVideos.length">
+                            <span v-if="descriptionCollection.channelTitle">{{ descriptionCollection.channelTitle }}</span>
+                            <span v-if="descriptionCollection.publishedAt">{{ formatDate(descriptionCollection.publishedAt) }}</span>
+                            <span v-if="descriptionCollection.itemCount !== null && descriptionCollection.itemCount !== undefined">
+                                {{ formatCount(descriptionCollection.itemCount) }} items
+                            </span>
+                            <span>{{ collectionVideos.length }} videos collected</span>
+                        </div>
+                        <div class="mb-2" v-if="descriptionCollection.keywords && descriptionCollection.keywords.length">
+                            <div class="text-muted small">Keywords</div>
+                            <span class="badge bg-light text-dark border me-1 mb-1"
+                                  v-for="keyword in descriptionCollection.keywords" v-bind:key="keyword">{{ keyword }}</span>
+                        </div>
+                        <details class="mb-2" v-if="descriptionCollection.description">
+                            <summary class="small text-muted">
+                                Description ({{ descriptionCollection.description.length }} chars)
+                            </summary>
+                            <pre class="bg-light border rounded p-2 small mb-0 mt-1"
+                                 style="max-height: 220px; overflow: auto; white-space: pre-wrap;">{{ descriptionCollection.description }}</pre>
+                        </details>
+
+                        <div class="alert alert-warning py-2" v-if="descriptionCollection.truncated">
+                            The video list was limited to the configured maximum; only the first
+                            {{ collectionVideos.length }} videos are shown.
+                        </div>
+                        <div class="text-muted small mb-2" v-if="descriptionCollection.skippedCount > 0">
+                            {{ descriptionCollection.skippedCount }} playlist items were not returned by the API
+                            (private, deleted or restricted).
+                        </div>
+
+                        <div class="text-muted small mb-2" v-if="viewer.videosLoading">Loading video transcripts…</div>
+                        <div class="alert alert-warning py-2" v-else-if="viewer.videosError">{{ viewer.videosError }}</div>
+
+                        <div class="border rounded p-2 mb-2" v-for="(video, index) in collectionVideos"
+                             v-bind:key="video.videoId">
+                            <div class="d-flex align-items-start gap-2">
+                                <span class="text-muted small">{{ index + 1 }}.</span>
+                                <div class="flex-grow-1 min-w-0">
+                                    <a v-bind:href="video.url" target="_blank" rel="noreferrer"
+                                       class="fw-semibold text-break">{{ video.title || video.videoId }}</a>
+                                    <div class="text-muted small d-flex flex-wrap gap-2 mt-1">
+                                        <span v-if="video.channelTitle">{{ video.channelTitle }}</span>
+                                        <span v-if="video.publishedAt">{{ formatDate(video.publishedAt) }}</span>
+                                        <span v-if="formatDuration(video.duration)">{{ formatDuration(video.duration) }}</span>
+                                        <span v-if="formatCount(video.viewCount)">{{ formatCount(video.viewCount) }} views</span>
+                                        <span v-if="formatCount(video.likeCount)">{{ formatCount(video.likeCount) }} likes</span>
+                                        <code>{{ video.videoId }}</code>
+                                    </div>
+                                    <div class="mt-1" v-if="video.tags && video.tags.length">
+                                        <span class="badge bg-light text-dark border me-1 mb-1"
+                                              v-for="tag in video.tags" v-bind:key="tag">{{ tag }}</span>
+                                    </div>
+                                    <details class="mt-1" v-if="video.description">
+                                        <summary class="small text-muted">
+                                            Description ({{ video.description.length }} chars)
+                                        </summary>
+                                        <pre class="bg-light border rounded p-2 small mb-0 mt-1"
+                                             style="max-height: 220px; overflow: auto; white-space: pre-wrap;">{{ video.description }}</pre>
+                                    </details>
+
+                                    <div class="mt-2 d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                v-on:click="toggleTranscript(video)">
+                                            {{ viewer.activeVideoId === video.videoId ? 'Hide transcript' : 'Show transcript' }}
+                                        </button>
+                                        <span class="badge" v-bind:class="transcriptStatusBadge(video.transcriptStatus)">
+                                            {{ transcriptStatusLabel(video.transcriptStatus) }}
+                                        </span>
+                                    </div>
+
+                                    <div class="mt-2" v-if="viewer.activeVideoId === video.videoId">
+                                        <div class="text-muted small" v-if="viewer.activeTranscript.loading">
+                                            Loading the transcript…
+                                        </div>
+                                        <div class="alert alert-warning py-2 mb-0"
+                                             v-else-if="viewer.activeTranscript.error">
+                                            {{ viewer.activeTranscript.error }}
+                                        </div>
+                                        <template v-else-if="viewer.activeTranscript.transcript">
+                                            <div class="alert alert-warning py-2 mb-0"
+                                                 v-if="viewer.activeTranscript.transcript.status === 'Unavailable'">
+                                                No transcript available for this video:
+                                                {{ unavailableMessage(viewer.activeTranscript.transcript) || 'the collector reported none' }}
+                                            </div>
+                                            <template v-else>
+                                                <div class="text-muted small mb-1">
+                                                    <span v-if="languageLabel(viewer.activeTranscript.transcript.language)">
+                                                        {{ languageLabel(viewer.activeTranscript.transcript.language) }}
+                                                    </span>
+                                                    <span v-if="viewer.activeTranscript.transcript.isAutoGenerated === true">· auto-generated </span>
+                                                    <span v-if="viewer.activeTranscript.transcript.text">
+                                                        · {{ viewer.activeTranscript.transcript.text.length.toLocaleString() }} chars
+                                                    </span>
+                                                </div>
+                                                <pre class="bg-light border rounded p-2 small mb-0"
+                                                     style="max-height: 320px; overflow: auto; white-space: pre-wrap;"
+                                                     v-if="viewer.activeTranscript.transcript.text">{{ viewer.activeTranscript.transcript.text }}</pre>
+                                                <p class="text-muted small mb-0" v-else>The transcript is empty.</p>
+                                            </template>
+                                        </template>
+                                        <p class="text-muted small mb-0" v-else>No transcript for this video yet.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p class="text-muted mb-0"
+                           v-if="collectionVideos.length === 0 && !viewer.videosLoading">The collection contains no videos.</p>
+
+                        <details class="mt-2">
+                            <summary class="small text-muted">Raw JSON</summary>
+                            <pre class="bg-light border rounded p-2 small mb-0 mt-1"
+                                 style="max-height: 320px; overflow: auto; white-space: pre-wrap;">{{ pretty(viewer.descriptionResultJson) }}</pre>
+                        </details>
+                    </template>
+                    <template v-else-if="descriptionPage">
+                        <div class="mb-2" v-if="descriptionPage.title">
+                            <div class="text-muted small">Page title</div>
+                            <div class="fw-semibold">{{ descriptionPage.title }}</div>
+                        </div>
+                        <div class="mb-2" v-if="descriptionPage.keywords && descriptionPage.keywords.length">
+                            <div class="text-muted small">Keywords</div>
+                            <span class="badge bg-light text-dark border me-1 mb-1"
+                                  v-for="keyword in descriptionPage.keywords">{{ keyword }}</span>
+                        </div>
+                        <template v-if="descriptionPage.html">
+                            <div class="text-muted small mb-1">HTML content</div>
+                            <iframe class="w-100 border rounded bg-white" sandbox="" style="height: 320px;"
+                                    v-bind:srcdoc="descriptionPage.html"></iframe>
+                            <details class="mt-2">
+                                <summary class="small text-muted">Cleaned HTML source</summary>
+                                <pre class="bg-light border rounded p-2 small mb-0"
+                                     style="max-height: 320px; overflow: auto; white-space: pre-wrap;">{{ descriptionPage.html }}</pre>
+                            </details>
+                        </template>
+                        <p class="text-muted mb-0" v-else>No static HTML content was found on this page.</p>
+                    </template>
+                    <pre class="bg-light border rounded p-2 small mb-0"
+                         style="max-height: 320px; overflow: auto; white-space: pre-wrap;"
+                         v-else-if="viewer.descriptionResultJson">{{ pretty(viewer.descriptionResultJson) }}</pre>
+                    <div v-else-if="viewer.descriptionErrorsJson">
+                        <p class="text-muted small mb-1">No result, the processor reported errors:</p>
+                        <pre class="bg-light border rounded p-2 small mb-0 text-danger"
+                             style="max-height: 200px; overflow: auto; white-space: pre-wrap;">{{ pretty(viewer.descriptionErrorsJson) }}</pre>
+                    </div>
+                    <p class="text-muted mb-0" v-else>No description stored for this link yet.</p>
+                </div>
+
+                <template v-if="!descriptionCollection">
+                    <hr>
+
+                    <h2 class="h6">Transcript</h2>
+
+                    <div class="text-muted" v-if="viewer.transcriptLoading">Loading the transcript…</div>
+                    <div class="alert alert-warning py-2 mb-0" v-else-if="viewer.transcriptError">
+                        {{ viewer.transcriptError }}
+                    </div>
+                    <div class="alert alert-warning py-2 mb-0" v-else-if="viewer.transcript && viewer.transcript.status === 'Unavailable'">
+                        No transcript available for this video: {{ unavailableMessage(viewer.transcript) || 'the collector reported none' }}
+                    </div>
+                    <template v-else-if="viewer.transcript">
+                        <div class="text-muted small mb-2">
+                            <span v-if="languageLabel(viewer.transcript.language)">{{ languageLabel(viewer.transcript.language) }}</span>
+                            <span v-if="viewer.transcript.isAutoGenerated === true">· auto-generated </span>
+                            <span v-if="viewer.transcript.videoId">· <code>{{ viewer.transcript.videoId }}</code> </span>
+                            <span v-if="viewer.transcript.text">· {{ viewer.transcript.text.length.toLocaleString() }} chars </span>
+                            <span v-if="viewer.transcript.capturedAt">· captured {{ formatCapturedAt(viewer.transcript.capturedAt) }}</span>
+                        </div>
+
+                        <pre class="bg-light border rounded p-2 small mb-0"
+                             style="max-height: 320px; overflow: auto; white-space: pre-wrap;"
+                             v-if="viewer.transcript.text">{{ viewer.transcript.text }}</pre>
+                        <p class="text-muted mb-0" v-else>The transcript is empty.</p>
+                    </template>
+                    <p class="text-muted mb-0" v-else>No transcript for this video yet.</p>
+                </template>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" v-on:click="closeViewer">Close</button>
+            </div>
+        </div>
+    </div>
+</div>

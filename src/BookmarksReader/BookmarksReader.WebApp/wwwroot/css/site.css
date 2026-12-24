@@ -18,3 +18,183 @@ code {
     opacity: 0.65;
     pointer-events: none;
 }
+
+/* Job start toolbar: selects and buttons share one row and one height. */
+.jobs-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.jobs-toolbar .jobs-field {
+    flex: 0 1 14rem;
+    min-width: 11rem;
+}
+
+.jobs-toolbar .jobs-actions {
+    display: flex;
+    flex-direction: column;
+}
+
+.jobs-toolbar .jobs-actions .form-label {
+    margin-bottom: 0.5rem;
+}
+
+.jobs-toolbar .jobs-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.jobs-toolbar .form-select,
+.jobs-toolbar .btn {
+    height: 2.6rem;
+}
+
+.jobs-toolbar .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.jobs-toolbar-meta {
+    margin-top: 0.5rem;
+}
+
+/* Folder tree: indentation is inline, the chevron rotates on expand. */
+.folder-tree .folder-name {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.folder-tree .folder-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #6c757d;
+    flex: 0 0 auto;
+}
+
+.folder-tree button.folder-toggle:hover {
+    color: #0d6efd;
+}
+
+.folder-tree .folder-chevron {
+    display: inline-block;
+    transition: transform 0.15s ease-in-out;
+    line-height: 1;
+}
+
+.folder-tree .folder-chevron.open {
+    transform: rotate(90deg);
+}
+
+.folder-tree .folder-label-action {
+    cursor: pointer;
+    border-radius: 0.2rem;
+}
+
+.folder-tree .folder-label-action:hover {
+    color: #0d6efd;
+}
+
+.folder-tree .folder-label-action:focus-visible {
+    outline: 2px solid #86b7fe;
+    outline-offset: 1px;
+}
+
+/* Folder links page: rows with a description open a preview. */
+.row-clickable {
+    cursor: pointer;
+}
+
+/* Links grid and details panel: a draggable split with a saved width. */
+.links-split {
+    display: flex;
+    align-items: stretch;
+}
+
+.links-split-pane {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.links-split-pane > .card {
+    flex: 1 1 auto;
+}
+
+.links-split-pane-grow {
+    flex: 1 1 0;
+}
+
+.links-split-handle {
+    flex: 0 0 0.75rem;
+    cursor: col-resize;
+    position: relative;
+    touch-action: none;
+}
+
+.links-split-handle::before {
+    content: "";
+    position: absolute;
+    top: 0.25rem;
+    bottom: 0.25rem;
+    left: 50%;
+    width: 2px;
+    transform: translateX(-50%);
+    background: #dee2e6;
+    border-radius: 1px;
+}
+
+.links-split-handle:hover::before {
+    background: #adb5bd;
+}
+
+.links-split-handle:focus-visible {
+    outline: 2px solid #86b7fe;
+    outline-offset: -2px;
+}
+
+body.resizing-split {
+    cursor: col-resize;
+    user-select: none;
+}
+
+@media (max-width: 1199.98px) {
+    .links-split {
+        display: block;
+    }
+
+    .links-split-pane {
+        width: 100% !important;
+        flex: 1 1 auto !important;
+    }
+
+    .links-split-pane + .links-split-pane {
+        margin-top: 1rem;
+    }
+
+    .links-split-handle {
+        display: none;
+    }
+}
+
+/* Collapsible cards: the caret follows the expanded state Bootstrap keeps on the button. */
+.collapse-toggle .collapse-caret {
+    display: inline-block;
+    transition: transform 0.2s ease;
+}
+
+.collapse-toggle[aria-expanded="true"] .collapse-caret {
+    transform: rotate(180deg);
+}

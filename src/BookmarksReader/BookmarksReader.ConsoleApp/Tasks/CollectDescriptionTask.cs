@@ -18,6 +18,7 @@ public sealed class CollectDescriptionTask : ITask
         : this(new LinkProcessorFactory(new ILinkProcessor[]
         {
             new YoutubeVideoProcessor(),
+            new YoutubeCollectionProcessor(),
         }))
     {
     }
