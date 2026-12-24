@@ -5,12 +5,28 @@ const statusElement = document.getElementById('status');
 const takeSelect = document.getElementById('take');
 const importCodeSelect = document.getElementById('import-code');
 const repeatCycleToggle = document.getElementById('repeat-cycle');
+const apiUrlInput = document.getElementById('api-url');
+const checkApiButton = document.getElementById('check-api');
+const apiStatusElement = document.getElementById('api-status');
 let importCodesLoaded = false;
 let runActive = false;
 let readInProgress = false;
 let currentTabSupported = false;
 let stateRequestPending = false;
 let repeatCycleUpdatePending = false;
+
+apiUrlInput.addEventListener('change', async () => {
+  try {
+    await saveApiUrlFromInput(true);
+  } catch (error) {
+    console.error('[transcript-getter] failed to save API base URL', error);
+    setApiStatus(`Could not save the API base URL: ${error.message}`, true);
+  }
+});
+
+checkApiButton.addEventListener('click', async () => {
+  await checkApiAddress();
+});
 
 getAddressButton.addEventListener('click', async () => {
   getAddressButton.disabled = true;
@@ -175,6 +191,7 @@ button.addEventListener('click', async () => {
   }
 });
 
+initializeApiAddress();
 initializeControls();
 refreshCurrentTabSupport();
 refreshRunState();
@@ -307,14 +324,148 @@ async function loadConfig() {
   }
 
   const config = await response.json();
+  let storedApiUrl = '';
 
-  if (!config.apiUrl) {
-    throw new Error('config.json must contain "apiUrl".');
+  try {
+    const stored = await chrome.storage.local.get({ apiUrl: '' });
+    storedApiUrl = stored.apiUrl || '';
+  } catch (error) {
+    console.warn('[transcript-getter] could not read the saved API base URL', error);
   }
 
-  console.log('[transcript-getter] config', config);
+  const apiUrl = normalizeApiUrl(storedApiUrl) || normalizeApiUrl(config.apiUrl);
+
+  if (!apiUrl) {
+    throw new Error(
+      'API base URL is not configured: enter it in the popup or set "apiUrl" in config.json.'
+    );
+  }
+
+  config.apiUrl = apiUrl;
+
+  console.log('[transcript-getter] config', { apiUrl: config.apiUrl });
 
   return config;
+}
+
+function normalizeApiUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    return null;
+  }
+
+  try {
+    const url = new URL(value.trim());
+
+    if (!['http:', 'https:'].includes(url.protocol)
+      || !url.hostname
+      || url.username
+      || url.password
+      || url.search
+      || url.hash) {
+      return null;
+    }
+
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch (error) {
+    return null;
+  }
+}
+
+function buildAuthHeaders(config, extra = {}) {
+  return {
+    ...extra,
+    ...(config.apiToken ? { Authorization: `Bearer ${config.apiToken}` } : {}),
+  };
+}
+
+async function initializeApiAddress() {
+  try {
+    const config = await loadConfig();
+    apiUrlInput.value = config.apiUrl;
+  } catch (error) {
+    console.error('[transcript-getter] failed to load API base URL', error);
+    setApiStatus(error.message, true);
+  }
+}
+
+async function saveApiUrlFromInput(showSaved) {
+  const normalized = normalizeApiUrl(apiUrlInput.value);
+
+  if (!normalized) {
+    setApiStatus(
+      'Enter a valid http(s) API base URL, for example http://127.0.0.1:5099.',
+      true
+    );
+    return null;
+  }
+
+  apiUrlInput.value = normalized;
+  await chrome.storage.local.set({ apiUrl: normalized });
+
+  if (showSaved) {
+    setApiStatus(`Saved API base URL: ${normalized}`);
+  }
+
+  return normalized;
+}
+
+async function checkApiAddress() {
+  checkApiButton.disabled = true;
+
+  try {
+    const normalized = await saveApiUrlFromInput(false);
+
+    if (!normalized) {
+      return;
+    }
+
+    setApiStatus('Checking API…');
+    const config = await loadConfig();
+    const endpoint = `${config.apiUrl}/api/imports`;
+    let response;
+
+    try {
+      response = await fetch(endpoint, {
+        cache: 'no-store',
+        headers: buildAuthHeaders(config),
+      });
+    } catch (error) {
+      throw new Error(`API is not reachable at ${config.apiUrl}: ${error.message}`);
+    }
+
+    const payload = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      const details = payload?.error ?? payload?.title ?? `HTTP ${response.status}`;
+      throw new Error(`API check failed (${response.status}): ${details}`);
+    }
+
+    if (!Array.isArray(payload)) {
+      throw new Error(`Unexpected response from ${endpoint}: expected a JSON import list.`);
+    }
+
+    const codes = [...new Set(payload
+      .map((item) => item?.code ?? item?.Code)
+      .filter((code) => typeof code === 'string' && code.trim() && code !== 'ALL'))];
+    setApiStatus(
+      `API check passed: ${codes.length} import code(s) available at ${config.apiUrl}.`,
+      false,
+      true
+    );
+
+    await initializeControls();
+  } catch (error) {
+    console.error('[transcript-getter] API check failed', error);
+    setApiStatus(error.message, true);
+  } finally {
+    checkApiButton.disabled = false;
+  }
+}
+
+function setApiStatus(text, isError = false, isSuccess = false) {
+  apiStatusElement.textContent = text;
+  apiStatusElement.classList.toggle('error', isError);
+  apiStatusElement.classList.toggle('success', isSuccess);
 }
 
 function setStatus(text, isError = false) {
