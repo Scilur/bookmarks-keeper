@@ -17,7 +17,8 @@
       font-weight: 600;
     }
 
-    select {
+    select,
+    input[type="text"] {
       display: block;
       width: 100%;
       margin-top: 3px;
@@ -27,6 +28,31 @@
       background: #fff;
       color: inherit;
       font: inherit;
+      box-sizing: border-box;
+    }
+
+    .api-row {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+    }
+
+    .api-row input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .api-row button {
+      width: auto;
+      margin-top: 3px;
+      padding: 7px 10px;
+      background: #1a73e8;
+      white-space: nowrap;
+    }
+
+    .hint {
+      margin: 4px 0 8px;
+      font-size: 12px;
     }
 
     .toggle {
@@ -80,9 +106,19 @@
     p.error {
       color: #c5221f;
     }
+
+    p.success {
+      color: #188038;
+    }
   </style>
 </head>
 <body>
+  <label for="api-url">API base URL</label>
+  <div class="api-row">
+    <input id="api-url" type="text" placeholder="http://127.0.0.1:5099" spellcheck="false" autocomplete="off">
+    <button id="check-api" type="button">Check</button>
+  </div>
+  <p id="api-status" class="hint"></p>
   <label for="take">Addresses per batch
     <select id="take">
       <option value="1">1</option>
