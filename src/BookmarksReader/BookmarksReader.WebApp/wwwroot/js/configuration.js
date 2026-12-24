@@ -3,8 +3,8 @@ const { createApp } = Vue;
 createApp({
     data() {
         return {
-            form: { min: 1, max: 5 },
-            current: { min: 1, max: 5 },
+            form: { min: 1, max: 5, maxChannel: 500, maxPlaylist: 500 },
+            current: { min: 1, max: 5, maxChannel: 500, maxPlaylist: 500 },
             file: '',
             loading: false,
             busy: false,
@@ -37,6 +37,24 @@ createApp({
                 return 'The maximum delay must not exceed 600 seconds.';
             }
 
+            const channelLimit = this.parseLimit(this.form.maxChannel);
+            if (channelLimit === null) {
+                return 'Enter the channel video limit as a whole number greater than or equal to 0.';
+            }
+
+            if (channelLimit > 100000) {
+                return 'The channel video limit must not exceed 100,000.';
+            }
+
+            const playlistLimit = this.parseLimit(this.form.maxPlaylist);
+            if (playlistLimit === null) {
+                return 'Enter the playlist video limit as a whole number greater than or equal to 0.';
+            }
+
+            if (playlistLimit > 100000) {
+                return 'The playlist video limit must not exceed 100,000.';
+            }
+
             return null;
         },
     },
@@ -53,8 +71,8 @@ createApp({
                 const data = await appApi.get('/gateway/settings');
                 const youtube = data.youtube || {};
 
-                this.current = { min: youtube.delayMinSeconds, max: youtube.delayMaxSeconds };
-                this.form = { min: youtube.delayMinSeconds, max: youtube.delayMaxSeconds };
+                this.current = this.toView(youtube);
+                this.form = this.toView(youtube);
                 this.file = data.file || '';
             } catch (error) {
                 this.error = error.message;
@@ -76,12 +94,14 @@ createApp({
                     youtube: {
                         delayMinSeconds: Number(this.form.min),
                         delayMaxSeconds: Number(this.form.max),
+                        maxChannelVideos: this.parseLimit(this.form.maxChannel),
+                        maxPlaylistVideos: this.parseLimit(this.form.maxPlaylist),
                     },
                 });
 
                 const youtube = data.youtube || {};
-                this.current = { min: youtube.delayMinSeconds, max: youtube.delayMaxSeconds };
-                this.form = { min: youtube.delayMinSeconds, max: youtube.delayMaxSeconds };
+                this.current = this.toView(youtube);
+                this.form = this.toView(youtube);
                 this.file = data.file || this.file;
                 this.message = 'Settings saved. They apply to the next processing run.';
             } catch (error) {
@@ -95,9 +115,26 @@ createApp({
             this.error = null;
         },
         resetDefaults() {
-            this.form = { min: 1, max: 5 };
+            this.form = { min: 1, max: 5, maxChannel: 500, maxPlaylist: 500 };
             this.message = null;
             this.error = null;
+        },
+        parseLimit(value) {
+            if (value === '' || value === null || value === undefined) {
+                return null;
+            }
+
+            const number = Number(value);
+
+            return Number.isInteger(number) && number >= 0 ? number : null;
+        },
+        toView(youtube) {
+            return {
+                min: youtube.delayMinSeconds,
+                max: youtube.delayMaxSeconds,
+                maxChannel: youtube.maxChannelVideos ?? 500,
+                maxPlaylist: youtube.maxPlaylistVideos ?? 500,
+            };
         },
     },
 }).mount('#app');

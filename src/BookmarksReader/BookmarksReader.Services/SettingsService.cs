@@ -3,13 +3,19 @@ using System.Text.Json;
 
 namespace BookmarksReader.Services;
 
-/// <summary>Delay bounds applied after every request to the YouTube API.</summary>
-/// <param name="DelayMinSeconds">Shortest pause in seconds.</param>
-/// <param name="DelayMaxSeconds">Longest pause in seconds.</param>
-public sealed record YoutubeDelaySettings(double DelayMinSeconds, double DelayMaxSeconds);
+/// <summary>Editable YouTube collection settings.</summary>
+/// <param name="DelayMinSeconds">Shortest pause in seconds after an API request.</param>
+/// <param name="DelayMaxSeconds">Longest pause in seconds after an API request.</param>
+/// <param name="MaxChannelVideos">Maximum number of videos taken from one channel; 0 means no limit.</param>
+/// <param name="MaxPlaylistVideos">Maximum number of videos taken from one playlist; 0 means no limit.</param>
+public sealed record YoutubeSettings(
+    double DelayMinSeconds,
+    double DelayMaxSeconds,
+    int? MaxChannelVideos = null,
+    int? MaxPlaylistVideos = null);
 
 /// <summary>Editable site settings.</summary>
-public sealed record AppSettings(YoutubeDelaySettings Youtube);
+public sealed record AppSettings(YoutubeSettings Youtube);
 
 /// <summary>
 /// Stores the editable settings in a JSON file next to the application and keeps the current
@@ -19,6 +25,15 @@ public sealed class SettingsService
 {
     /// <summary>Upper bound accepted for both delays, so a typo cannot stop processing for hours.</summary>
     public const double MaxDelaySeconds = 600;
+
+    /// <summary>Default maximum number of videos taken from one channel.</summary>
+    public const int DefaultMaxChannelVideos = 500;
+
+    /// <summary>Default maximum number of videos taken from one playlist.</summary>
+    public const int DefaultMaxPlaylistVideos = 500;
+
+    /// <summary>Upper bound accepted for both collection limits.</summary>
+    public const int MaxCollectionVideos = 100000;
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -36,7 +51,7 @@ public sealed class SettingsService
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         Path = System.IO.Path.GetFullPath(path);
-        _defaults = Normalize(defaults ?? new AppSettings(new YoutubeDelaySettings(1, 5)));
+        _defaults = Normalize(defaults ?? new AppSettings(new YoutubeSettings(1, 5)));
         _current = Load() ?? _defaults;
     }
 
@@ -123,8 +138,36 @@ public sealed class SettingsService
                 $"The maximum delay must not exceed {MaxDelaySeconds.ToString("0", CultureInfo.InvariantCulture)} seconds.");
         }
 
-        return new AppSettings(new YoutubeDelaySettings(
+        // Older settings files do not contain the limits; the defaults apply until they are saved.
+        var maxChannelVideos = youtube.MaxChannelVideos ?? DefaultMaxChannelVideos;
+        var maxPlaylistVideos = youtube.MaxPlaylistVideos ?? DefaultMaxPlaylistVideos;
+
+        if (maxChannelVideos < 0)
+        {
+            throw new ArgumentException("The channel video limit must be zero or greater (use 0 for no limit).");
+        }
+
+        if (maxPlaylistVideos < 0)
+        {
+            throw new ArgumentException("The playlist video limit must be zero or greater (use 0 for no limit).");
+        }
+
+        if (maxChannelVideos > MaxCollectionVideos)
+        {
+            throw new ArgumentException(
+                $"The channel video limit must not exceed {MaxCollectionVideos.ToString("N0", CultureInfo.InvariantCulture)}.");
+        }
+
+        if (maxPlaylistVideos > MaxCollectionVideos)
+        {
+            throw new ArgumentException(
+                $"The playlist video limit must not exceed {MaxCollectionVideos.ToString("N0", CultureInfo.InvariantCulture)}.");
+        }
+
+        return new AppSettings(new YoutubeSettings(
             Math.Round(min, 3, MidpointRounding.AwayFromZero),
-            Math.Round(max, 3, MidpointRounding.AwayFromZero)));
+            Math.Round(max, 3, MidpointRounding.AwayFromZero),
+            maxChannelVideos,
+            maxPlaylistVideos));
     }
 }

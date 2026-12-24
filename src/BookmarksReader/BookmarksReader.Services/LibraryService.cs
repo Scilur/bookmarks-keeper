@@ -142,6 +142,10 @@ public sealed class LibraryService
     /// <summary>One description with its stored result.</summary>
     public DescriptionDetail? GetDescription(long descriptionId) => _store.GetDescription(descriptionId);
 
+    /// <summary>Videos of a playlist or channel description with their transcript statuses.</summary>
+    public IReadOnlyList<DescriptionVideoRow> GetDescriptionVideos(long descriptionId) =>
+        _store.GetDescriptionChildren(descriptionId);
+
     /// <summary>Deletes one bookmark; descriptions left without references are removed.</summary>
     public bool DeleteBookmark(long bookmarkId) => _store.DeleteBookmark(bookmarkId);
 

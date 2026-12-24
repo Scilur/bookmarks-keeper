@@ -16,10 +16,34 @@ public enum YoutubeUrlKind
     Channel,
 }
 
+/// <summary>How a channel URL identifies the channel.</summary>
+public enum YoutubeChannelReferenceKind
+{
+    /// <summary>Modern handle: <c>/@name</c>; the value has no leading <c>@</c>.</summary>
+    Handle,
+
+    /// <summary>Channel identifier: <c>/channel/UC...</c>.</summary>
+    ChannelId,
+
+    /// <summary>Legacy custom name: <c>/c/Name</c>.</summary>
+    CustomName,
+
+    /// <summary>Legacy user name: <c>/user/Name</c>.</summary>
+    Username,
+}
+
+/// <summary>A channel reference extracted from a channel URL.</summary>
+/// <param name="Kind">Which part of the URL identifies the channel.</param>
+/// <param name="Value">Handle, channel identifier, custom name or user name.</param>
+public sealed record YoutubeChannelReference(YoutubeChannelReferenceKind Kind, string Value);
+
 /// <summary>
-/// Recognises links to a single YouTube video and extracts its identifier.
-/// Supported forms: <c>watch?v=</c>, <c>youtu.be/</c>, <c>/shorts/</c>, <c>/embed/</c>, <c>/live/</c>, <c>/v/</c>
-/// on youtube.com, m.youtube.com, music.youtube.com and youtube-nocookie.com.
+/// Recognises links to a single YouTube video, playlist or channel and extracts the identifiers.
+/// Supported video forms: <c>watch?v=</c>, <c>youtu.be/</c>, <c>/shorts/</c>, <c>/embed/</c>,
+/// <c>/live/</c>, <c>/v/</c> on youtube.com, m.youtube.com, music.youtube.com and
+/// youtube-nocookie.com. Playlists are recognised by <c>/playlist?list=</c> and
+/// <c>/watch?list=</c> without a video id. Channels are recognised by <c>/@handle</c>,
+/// <c>/channel/UC...</c>, <c>/c/Name</c> and <c>/user/Name</c>.
 /// </summary>
 public static class YoutubeUrlParser
 {
@@ -44,28 +68,12 @@ public static class YoutubeUrlParser
             return YoutubeUrlKind.Video;
         }
 
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        if (!TryGetYoutubeUri(url, out var uri))
         {
             return YoutubeUrlKind.None;
         }
 
-        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-        {
-            return YoutubeUrlKind.None;
-        }
-
-        var host = uri.Host.ToLowerInvariant();
-        if (host.StartsWith("www.", StringComparison.Ordinal))
-        {
-            host = host[4..];
-        }
-
-        if (!YoutubeHosts.Contains(host))
-        {
-            return YoutubeUrlKind.None;
-        }
-
-        var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var segments = GetSegments(uri);
 
         // A watch link without a video id but with a list is a playlist page; with a video id
         // TryGetVideoId has already answered Video above.
@@ -110,12 +118,7 @@ public static class YoutubeUrlParser
             return false;
         }
 
-        var host = uri.Host.ToLowerInvariant();
-        if (host.StartsWith("www.", StringComparison.Ordinal))
-        {
-            host = host[4..];
-        }
-
+        var host = NormalizeHost(uri);
         string? candidate = null;
 
         if (host == "youtu.be")
@@ -128,7 +131,7 @@ public static class YoutubeUrlParser
 
             if (candidate is null)
             {
-                var segments = uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+                var segments = GetSegments(uri);
                 if (segments.Length >= 2 && segments[0].ToLowerInvariant() is "shorts" or "embed" or "live" or "v")
                 {
                     candidate = segments[1];
@@ -145,9 +148,101 @@ public static class YoutubeUrlParser
         return true;
     }
 
-    private static bool IsValidVideoId(string value)
+    /// <summary>
+    /// Extracts the playlist identifier from <c>/playlist?list=</c> or <c>/watch?list=</c> links.
+    /// </summary>
+    public static bool TryGetPlaylistId(string? url, out string playlistId)
     {
-        if (value.Length != VideoIdLength)
+        playlistId = string.Empty;
+
+        if (!TryGetYoutubeUri(url, out var uri))
+        {
+            return false;
+        }
+
+        var segments = GetSegments(uri);
+        if (segments.Length == 0 ||
+            (!segments[0].Equals("playlist", StringComparison.OrdinalIgnoreCase) &&
+             !segments[0].Equals("watch", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        var list = GetQueryValue(uri, "list");
+        if (string.IsNullOrWhiteSpace(list))
+        {
+            return false;
+        }
+
+        playlistId = list;
+        return true;
+    }
+
+    /// <summary>
+    /// Extracts the channel reference from <c>/@handle</c>, <c>/channel/UC...</c>,
+    /// <c>/c/Name</c> and <c>/user/Name</c> links.
+    /// </summary>
+    public static bool TryGetChannelReference(string? url, out YoutubeChannelReference reference)
+    {
+        reference = null!;
+
+        if (!TryGetYoutubeUri(url, out var uri))
+        {
+            return false;
+        }
+
+        var segments = GetSegments(uri);
+        if (segments.Length == 0)
+        {
+            return false;
+        }
+
+        if (segments[0].Length > 1 && segments[0][0] == '@')
+        {
+            var handle = Uri.UnescapeDataString(segments[0][1..]);
+            if (handle.Length == 0)
+            {
+                return false;
+            }
+
+            reference = new YoutubeChannelReference(YoutubeChannelReferenceKind.Handle, handle);
+            return true;
+        }
+
+        if (segments.Length >= 2)
+        {
+            var value = Uri.UnescapeDataString(segments[1]);
+            if (value.Length == 0)
+            {
+                return false;
+            }
+
+            var kind = segments[0].ToLowerInvariant() switch
+            {
+                "channel" => (YoutubeChannelReferenceKind?)YoutubeChannelReferenceKind.ChannelId,
+                "c" => YoutubeChannelReferenceKind.CustomName,
+                "user" => YoutubeChannelReferenceKind.Username,
+                _ => null,
+            };
+
+            if (kind is not null)
+            {
+                reference = new YoutubeChannelReference(kind.Value, value);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Canonical watch URL for a video identifier.</summary>
+    public static string BuildWatchUrl(string videoId) =>
+        $"https://www.youtube.com/watch?v={Uri.EscapeDataString(videoId)}";
+
+    /// <summary>Checks that a string has the shape of a YouTube video identifier (11 letters, digits, <c>-</c> or <c>_</c>).</summary>
+    public static bool IsValidVideoId(string? value)
+    {
+        if (value is null || value.Length != VideoIdLength)
         {
             return false;
         }
@@ -162,6 +257,38 @@ public static class YoutubeUrlParser
 
         return true;
     }
+
+    private static bool TryGetYoutubeUri(string? url, out Uri uri)
+    {
+        uri = null!;
+
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var parsed))
+        {
+            return false;
+        }
+
+        if (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+
+        if (!YoutubeHosts.Contains(NormalizeHost(parsed)))
+        {
+            return false;
+        }
+
+        uri = parsed;
+        return true;
+    }
+
+    private static string NormalizeHost(Uri uri)
+    {
+        var host = uri.Host.ToLowerInvariant();
+        return host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
+    }
+
+    private static string[] GetSegments(Uri uri) =>
+        uri.AbsolutePath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
 
     private static string? GetSegment(string path, int index)
     {

@@ -104,7 +104,16 @@ public sealed class DescriptionCollector
                         result = LinkProcessingResult.Failed(exception.Message);
                     }
 
-                    _store.CompleteDescription(item.Id, result.Description, result.IsSuccess, result.Errors, DateTimeOffset.UtcNow);
+                    var children = result.Children?
+                        .Where(child => !string.IsNullOrWhiteSpace(child.VideoId))
+                        .Select((child, index) => new ChildDescriptionInput(
+                            child.Url,
+                            child.VideoId!,
+                            child.Description,
+                            index))
+                        .ToList();
+
+                    _store.CompleteDescription(item.Id, result.Description, result.IsSuccess, result.Errors, DateTimeOffset.UtcNow, children);
                     _store.LinkBookmarksToDescription(item.Id, item.Url);
 
                     processed++;

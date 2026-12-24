@@ -29,7 +29,7 @@ namespace BookmarksReader.DAL.Storage;
 public sealed partial class SqliteBookmarkStore : IBookmarkStore
 {
     /// <summary>Schema version; written to <c>PRAGMA user_version</c>.</summary>
-    public const int SchemaVersion = 10;
+    public const int SchemaVersion = 11;
 
     private const string ChildrenPropertyName = "children";
     private const string RootsPropertyName = "roots";
@@ -75,13 +75,15 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         CREATE TABLE IF NOT EXISTS descriptions (
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
             url          TEXT    NOT NULL,
-            video_id     TEXT,
-            status       TEXT    NOT NULL,
-            result_json  TEXT,
-            is_success   INTEGER,
-            errors_json  TEXT,
-            created_at   TEXT    NOT NULL,
-            processed_at TEXT
+            video_id              TEXT,
+            parent_description_id INTEGER REFERENCES descriptions (id) ON DELETE CASCADE,
+            position              INTEGER NOT NULL DEFAULT 0,
+            status                TEXT    NOT NULL,
+            result_json           TEXT,
+            is_success            INTEGER,
+            errors_json           TEXT,
+            created_at            TEXT    NOT NULL,
+            processed_at          TEXT
         );
 
         CREATE TABLE IF NOT EXISTS transcripts (
@@ -159,6 +161,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         CREATE INDEX IF NOT EXISTS ix_descriptions_status    ON descriptions (status, id);
         CREATE INDEX IF NOT EXISTS ix_descriptions_url       ON descriptions (url);
         CREATE INDEX IF NOT EXISTS ix_descriptions_video     ON descriptions (video_id);
+        CREATE INDEX IF NOT EXISTS ix_descriptions_parent    ON descriptions (parent_description_id, position);
         CREATE INDEX IF NOT EXISTS ix_transcripts_url        ON transcripts (url);
 
         CREATE UNIQUE INDEX IF NOT EXISTS ux_documents_code ON documents (code);
@@ -180,6 +183,7 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         DROP INDEX IF EXISTS ix_bookmarks_url;
         DROP INDEX IF EXISTS ix_bookmarks_title;
         DROP INDEX IF EXISTS ix_bookmarks_description;
+        DROP INDEX IF EXISTS ix_descriptions_parent;
         DROP INDEX IF EXISTS ux_folders_root_position;
         DROP INDEX IF EXISTS ux_folders_child_position;
         DROP INDEX IF EXISTS ux_bookmarks_root_position;
@@ -263,6 +267,17 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
             if (!HasColumn(connection, "descriptions", "video_id"))
             {
                 Execute(connection, "ALTER TABLE descriptions ADD COLUMN video_id TEXT;");
+            }
+
+            // Databases created before schema version 11 cannot store the videos of a playlist or channel.
+            if (!HasColumn(connection, "descriptions", "parent_description_id"))
+            {
+                Execute(connection, "ALTER TABLE descriptions ADD COLUMN parent_description_id INTEGER REFERENCES descriptions (id) ON DELETE CASCADE;");
+            }
+
+            if (!HasColumn(connection, "descriptions", "position"))
+            {
+                Execute(connection, "ALTER TABLE descriptions ADD COLUMN position INTEGER NOT NULL DEFAULT 0;");
             }
 
             BackfillDescriptionVideoIds(connection, transaction: null);
@@ -1212,6 +1227,19 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                   WHERE b.document_id = $document AND b.url = d.url)
             """;
 
+        using (var deleteChildrenCommand = connection.CreateCommand())
+        {
+            deleteChildrenCommand.Transaction = transaction;
+            deleteChildrenCommand.CommandText = $"""
+                DELETE FROM descriptions
+                WHERE parent_description_id IN (SELECT d.id {filter});
+                """;
+            deleteChildrenCommand.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+            deleteChildrenCommand.Parameters.AddWithValue("$onlyFailed", onlyFailed ? 1 : 0);
+            deleteChildrenCommand.Parameters.AddWithValue("$document", documentId);
+            deleteChildrenCommand.ExecuteNonQuery();
+        }
+
         int affected;
         using (var resetCommand = connection.CreateCommand())
         {
@@ -1331,34 +1359,91 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
         return result is null or DBNull ? null : (long)result;
     }
 
-    /// <summary>Stores the processor result and moves the description to <c>Processed</c>.</summary>
+    /// <summary>
+    /// Stores the processor result and moves the description to <c>Processed</c>. Child
+    /// descriptions of a playlist or channel are replaced with the given items in one transaction.
+    /// </summary>
     public bool CompleteDescription(
         long descriptionId,
         string? content,
         bool isSuccess,
         string? errors,
-        DateTimeOffset processedAt)
+        DateTimeOffset processedAt,
+        IReadOnlyList<ChildDescriptionInput>? children = null)
     {
         Initialize();
         using var connection = OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE descriptions
-            SET status = $processed,
-                result_json = $content,
-                is_success = $success,
-                errors_json = $errors,
-                processed_at = $processedAt
-            WHERE id = $id AND status = $inProcess;
-            """;
-        command.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
-        command.Parameters.AddWithValue("$inProcess", DescriptionStatus.InProcess);
-        command.Parameters.AddWithValue("$content", (object?)content ?? DBNull.Value);
-        command.Parameters.AddWithValue("$success", isSuccess ? 1 : 0);
-        command.Parameters.AddWithValue("$errors", (object?)errors ?? DBNull.Value);
-        command.Parameters.AddWithValue("$processedAt", FormatTimestamp(processedAt));
-        command.Parameters.AddWithValue("$id", descriptionId);
-        return command.ExecuteNonQuery() > 0;
+        using var transaction = connection.BeginTransaction();
+
+        int affected;
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE descriptions
+                SET status = $processed,
+                    result_json = $content,
+                    is_success = $success,
+                    errors_json = $errors,
+                    processed_at = $processedAt
+                WHERE id = $id AND status = $inProcess;
+                """;
+            command.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+            command.Parameters.AddWithValue("$inProcess", DescriptionStatus.InProcess);
+            command.Parameters.AddWithValue("$content", (object?)content ?? DBNull.Value);
+            command.Parameters.AddWithValue("$success", isSuccess ? 1 : 0);
+            command.Parameters.AddWithValue("$errors", (object?)errors ?? DBNull.Value);
+            command.Parameters.AddWithValue("$processedAt", FormatTimestamp(processedAt));
+            command.Parameters.AddWithValue("$id", descriptionId);
+            affected = command.ExecuteNonQuery();
+        }
+
+        if (affected == 0)
+        {
+            return false;
+        }
+
+        using (var deleteCommand = connection.CreateCommand())
+        {
+            deleteCommand.Transaction = transaction;
+            deleteCommand.CommandText = "DELETE FROM descriptions WHERE parent_description_id = $parent;";
+            deleteCommand.Parameters.AddWithValue("$parent", descriptionId);
+            deleteCommand.ExecuteNonQuery();
+        }
+
+        if (children is { Count: > 0 })
+        {
+            var timestamp = FormatTimestamp(processedAt);
+            using var insertCommand = connection.CreateCommand();
+            insertCommand.Transaction = transaction;
+            insertCommand.CommandText = """
+                INSERT INTO descriptions
+                    (url, video_id, parent_description_id, position, status, result_json,
+                     is_success, errors_json, created_at, processed_at)
+                VALUES
+                    ($url, $video, $parent, $position, $processed, $result, 1, NULL, $created, $processedAt);
+                """;
+            insertCommand.Parameters.Add("$url", SqliteType.Text);
+            insertCommand.Parameters.Add("$video", SqliteType.Text);
+            insertCommand.Parameters.AddWithValue("$parent", descriptionId);
+            insertCommand.Parameters.Add("$position", SqliteType.Integer);
+            insertCommand.Parameters.AddWithValue("$processed", DescriptionStatus.Processed);
+            insertCommand.Parameters.Add("$result", SqliteType.Text);
+            insertCommand.Parameters.AddWithValue("$created", timestamp);
+            insertCommand.Parameters.AddWithValue("$processedAt", timestamp);
+
+            foreach (var child in children)
+            {
+                insertCommand.Parameters["$url"].Value = child.Url;
+                insertCommand.Parameters["$video"].Value = child.VideoId;
+                insertCommand.Parameters["$position"].Value = child.Position;
+                insertCommand.Parameters["$result"].Value = child.ResultJson;
+                insertCommand.ExecuteNonQuery();
+            }
+        }
+
+        transaction.Commit();
+        return true;
     }
 
     /// <summary>Attaches a description to every bookmark with the same URL that has none yet.</summary>
@@ -1702,7 +1787,10 @@ public sealed partial class SqliteBookmarkStore : IBookmarkStore
                   AND ($document IS NULL
                        OR EXISTS (
                            SELECT 1 FROM bookmarks b
-                           WHERE b.document_id = $document AND b.url = d.url))
+                           WHERE b.document_id = $document
+                             AND (b.url = d.url
+                                  OR (d.parent_description_id IS NOT NULL
+                                      AND b.description_id = d.parent_description_id))))
             )
             SELECT
                 COALESCE(SUM(CASE WHEN t.video_id IS NULL THEN 1 ELSE 0 END), 0),

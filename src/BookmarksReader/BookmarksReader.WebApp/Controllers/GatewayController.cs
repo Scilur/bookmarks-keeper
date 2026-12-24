@@ -92,6 +92,14 @@ public sealed class GatewayController : Controller
     [HttpGet("descriptions/{id:long}")]
     public async Task<IActionResult> GetDescription(long id, CancellationToken cancellationToken) =>
         Proxy(await _apiClient.GetAsync($"api/descriptions/{id}", cancellationToken));
+
+    [HttpGet("descriptions/{id:long}/videos")]
+    public async Task<IActionResult> GetDescriptionVideos(long id, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync($"api/descriptions/{id}/videos", cancellationToken));
+
+    [HttpGet("transcripts/{videoId}")]
+    public async Task<IActionResult> GetTranscript(string videoId, CancellationToken cancellationToken) =>
+        Proxy(await _apiClient.GetAsync($"api/transcripts/{Uri.EscapeDataString(videoId)}", cancellationToken));
     [HttpDelete("bookmarks/{id:long}")]
     public async Task<IActionResult> DeleteBookmark(long id, CancellationToken cancellationToken) =>
         Proxy(await _apiClient.SendJsonAsync(HttpMethod.Delete, $"api/bookmarks/{id}", json: null, cancellationToken));

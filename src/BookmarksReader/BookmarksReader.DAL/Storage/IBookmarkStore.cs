@@ -70,8 +70,20 @@ public interface IBookmarkStore
     /// <summary>Finds a processed description with the same URL, ignoring the excluded row.</summary>
     long? FindProcessedDescriptionId(string url, long excludeDescriptionId);
 
-    /// <summary>Stores the processing result and moves the description to <c>Processed</c>.</summary>
-    bool CompleteDescription(long descriptionId, string? content, bool isSuccess, string? errors, DateTimeOffset processedAt);
+    /// <summary>
+    /// Stores the processing result and moves the description to <c>Processed</c>. Child
+    /// descriptions of a playlist or channel are replaced with the given items (none when null).
+    /// </summary>
+    bool CompleteDescription(
+        long descriptionId,
+        string? content,
+        bool isSuccess,
+        string? errors,
+        DateTimeOffset processedAt,
+        IReadOnlyList<ChildDescriptionInput>? children = null);
+
+    /// <summary>Videos stored as child descriptions of a collection description, in display order.</summary>
+    IReadOnlyList<DescriptionVideoRow> GetDescriptionChildren(long descriptionId);
 
     /// <summary>Attaches a description to every bookmark with the same URL that has none yet.</summary>
     int LinkBookmarksToDescription(long descriptionId, string url);

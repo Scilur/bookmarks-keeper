@@ -62,7 +62,10 @@ public sealed partial class SqliteBookmarkStore
         command.CommandText = """
             DELETE FROM descriptions
             WHERE status <> $inProcess
-              AND NOT EXISTS (SELECT 1 FROM bookmarks b WHERE b.description_id = descriptions.id);
+              AND NOT EXISTS (
+                  SELECT 1 FROM bookmarks b
+                  WHERE b.description_id = descriptions.id
+                     OR b.description_id = descriptions.parent_description_id);
             """;
         command.Parameters.AddWithValue("$inProcess", DescriptionStatus.InProcess);
         return command.ExecuteNonQuery();

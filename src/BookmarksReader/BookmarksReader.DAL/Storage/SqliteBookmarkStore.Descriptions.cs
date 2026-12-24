@@ -101,7 +101,10 @@ public sealed partial class SqliteBookmarkStore
                         SELECT 1
                         FROM bookmarks b
                         JOIN documents doc ON doc.id = b.document_id
-                        WHERE b.url = d.url AND doc.code = $importCode
+                        WHERE doc.code = $importCode
+                          AND (b.url = d.url
+                               OR (d.parent_description_id IS NOT NULL
+                                   AND b.description_id = d.parent_description_id))
                     )
                   )
                   AND NOT EXISTS (SELECT 1 FROM transcripts t WHERE t.video_id = d.video_id)
@@ -129,6 +132,42 @@ public sealed partial class SqliteBookmarkStore
                 Status: reader.GetString(3),
                 IsSuccess: reader.IsDBNull(4) ? null : reader.GetInt64(4) == 1,
                 ProcessedAt: reader.IsDBNull(5) ? null : ParseTimestamp(reader.GetString(5))));
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// Videos stored as child descriptions of a collection description, in display order, with
+    /// the transcript status of each video.
+    /// </summary>
+    public IReadOnlyList<DescriptionVideoRow> GetDescriptionChildren(long descriptionId)
+    {
+        Initialize();
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT d.id, d.url, d.video_id, d.position, d.result_json, t.status
+            FROM descriptions d
+            LEFT JOIN transcripts t ON t.video_id = d.video_id
+            WHERE d.parent_description_id = $parent
+            ORDER BY d.position, d.id;
+            """;
+        command.Parameters.AddWithValue("$parent", descriptionId);
+
+        var items = new List<DescriptionVideoRow>();
+        using var reader = command.ExecuteReader();
+
+        while (reader.Read())
+        {
+            items.Add(new DescriptionVideoRow(
+                Id: reader.GetInt64(0),
+                Url: reader.GetString(1),
+                VideoId: reader.IsDBNull(2) ? null : reader.GetString(2),
+                Position: reader.GetInt32(3),
+                ResultJson: reader.IsDBNull(4) ? null : reader.GetString(4),
+                TranscriptStatus: reader.IsDBNull(5) ? null : reader.GetString(5)));
         }
 
         return items;

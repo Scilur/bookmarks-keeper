@@ -174,6 +174,7 @@ public sealed partial class SqliteBookmarkStore
         var descriptionCounts = MergeDescriptions(connection, transaction, descriptions);
         var transcriptCounts = MergeTranscripts(connection, transaction, transcripts);
 
+        RebuildCollectionChildren(connection, transaction);
         LinkBookmarksToDescriptions(connection, transaction);
 
         transaction.Commit();
@@ -454,7 +455,8 @@ public sealed partial class SqliteBookmarkStore
                              PARTITION BY d.url
                              ORDER BY IFNULL(d.processed_at, '') DESC, d.id DESC) AS rn
                   FROM descriptions d
-                  WHERE d.processed_at IS NOT NULL)
+                  WHERE d.processed_at IS NOT NULL
+                    AND d.parent_description_id IS NULL)
               WHERE rn = 1
               ORDER BY url;
               """
@@ -468,6 +470,7 @@ public sealed partial class SqliteBookmarkStore
                              ORDER BY IFNULL(d.processed_at, '') DESC, d.id DESC) AS rn
                   FROM descriptions d
                   WHERE d.processed_at IS NOT NULL
+                    AND d.parent_description_id IS NULL
                     AND EXISTS (
                         SELECT 1 FROM bookmarks b
                         WHERE b.document_id = $document AND b.url = d.url))
@@ -574,28 +577,173 @@ public sealed partial class SqliteBookmarkStore
     /// <summary>YouTube video identifiers referenced by the bookmarks of one import.</summary>
     private static List<string> ReadDocumentVideoIds(SqliteConnection connection, long documentId)
     {
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT DISTINCT url
-            FROM bookmarks
-            WHERE document_id = $document AND url IS NOT NULL AND url <> '';
-            """;
-        command.Parameters.AddWithValue("$document", documentId);
-
         var videoIds = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        using var reader = command.ExecuteReader();
-
-        while (reader.Read())
+        using (var command = connection.CreateCommand())
         {
-            if (YoutubeUrlParser.TryGetVideoId(reader.GetString(0), out var videoId) && seen.Add(videoId))
+            command.CommandText = """
+                SELECT DISTINCT d.video_id
+                FROM descriptions d
+                WHERE d.video_id IS NOT NULL
+                  AND d.video_id <> ''
+                  AND EXISTS (
+                      SELECT 1 FROM bookmarks b
+                      WHERE b.document_id = $document
+                        AND (b.url = d.url
+                             OR (d.parent_description_id IS NOT NULL
+                                 AND b.description_id = d.parent_description_id)));
+                """;
+            command.Parameters.AddWithValue("$document", documentId);
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
             {
-                videoIds.Add(videoId);
+                var videoId = reader.GetString(0);
+                if (seen.Add(videoId))
+                {
+                    videoIds.Add(videoId);
+                }
+            }
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT DISTINCT url
+                FROM bookmarks
+                WHERE document_id = $document AND url IS NOT NULL AND url <> '';
+                """;
+            command.Parameters.AddWithValue("$document", documentId);
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                if (YoutubeUrlParser.TryGetVideoId(reader.GetString(0), out var videoId) && seen.Add(videoId))
+                {
+                    videoIds.Add(videoId);
+                }
             }
         }
 
         return videoIds;
+    }
+
+    /// <summary>
+    /// Recreates the child descriptions of collection descriptions after a metadata import: the
+    /// exported parent document carries the whole video list, so the per-video rows can be
+    /// rebuilt from it even though only the parent is stored in the export.
+    /// </summary>
+    private static void RebuildCollectionChildren(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var parents = new List<(long Id, string ResultJson, string ProcessedAt)>();
+
+        using (var selectCommand = connection.CreateCommand())
+        {
+            selectCommand.Transaction = transaction;
+            selectCommand.CommandText = """
+                SELECT id, result_json, processed_at
+                FROM descriptions
+                WHERE parent_description_id IS NULL
+                  AND processed_at IS NOT NULL
+                  AND result_json IS NOT NULL
+                  AND result_json LIKE '%"videos"%';
+                """;
+
+            using var reader = selectCommand.ExecuteReader();
+            while (reader.Read())
+            {
+                parents.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+            }
+        }
+
+        if (parents.Count == 0)
+        {
+            return;
+        }
+
+        using var deleteCommand = connection.CreateCommand();
+        deleteCommand.Transaction = transaction;
+        deleteCommand.CommandText = "DELETE FROM descriptions WHERE parent_description_id = $parent;";
+        deleteCommand.Parameters.Add("$parent", SqliteType.Integer);
+
+        using var insertCommand = connection.CreateCommand();
+        insertCommand.Transaction = transaction;
+        insertCommand.CommandText = """
+            INSERT INTO descriptions
+                (url, video_id, parent_description_id, position, status, result_json,
+                 is_success, errors_json, created_at, processed_at)
+            VALUES
+                ($url, $video, $parent, $position, $processed, $result, 1, NULL, $created, $processedAt);
+            """;
+        insertCommand.Parameters.Add("$url", SqliteType.Text);
+        insertCommand.Parameters.Add("$video", SqliteType.Text);
+        insertCommand.Parameters.Add("$parent", SqliteType.Integer);
+        insertCommand.Parameters.Add("$position", SqliteType.Integer);
+        insertCommand.Parameters.Add("$processed", SqliteType.Text);
+        insertCommand.Parameters.Add("$result", SqliteType.Text);
+        insertCommand.Parameters.Add("$created", SqliteType.Text);
+        insertCommand.Parameters.Add("$processedAt", SqliteType.Text);
+        insertCommand.Parameters["$processed"].Value = DescriptionStatus.Processed;
+
+        foreach (var parent in parents)
+        {
+            JsonDocument document;
+            try
+            {
+                document = JsonDocument.Parse(parent.ResultJson);
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+
+            using (document)
+            {
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object ||
+                    !root.TryGetProperty("kind", out var kind) ||
+                    kind.ValueKind != JsonValueKind.String ||
+                    kind.GetString() is not ("playlist" or "channel") ||
+                    !root.TryGetProperty("videos", out var videos) ||
+                    videos.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                deleteCommand.Parameters["$parent"].Value = parent.Id;
+                deleteCommand.ExecuteNonQuery();
+
+                var position = 0;
+                foreach (var video in videos.EnumerateArray())
+                {
+                    if (video.ValueKind != JsonValueKind.Object ||
+                        !video.TryGetProperty("videoId", out var videoIdElement) ||
+                        videoIdElement.ValueKind != JsonValueKind.String)
+                    {
+                        continue;
+                    }
+
+                    var videoId = videoIdElement.GetString();
+                    if (!YoutubeUrlParser.IsValidVideoId(videoId))
+                    {
+                        continue;
+                    }
+
+                    insertCommand.Parameters["$url"].Value = YoutubeUrlParser.BuildWatchUrl(videoId!);
+                    insertCommand.Parameters["$video"].Value = videoId!;
+                    insertCommand.Parameters["$parent"].Value = parent.Id;
+                    insertCommand.Parameters["$position"].Value = position;
+                    insertCommand.Parameters["$result"].Value = video.GetRawText();
+                    insertCommand.Parameters["$created"].Value = parent.ProcessedAt;
+                    insertCommand.Parameters["$processedAt"].Value = parent.ProcessedAt;
+                    insertCommand.ExecuteNonQuery();
+                    position++;
+                }
+            }
+        }
     }
 
     private static IEnumerable<List<string>> Batch(List<string> values, int size)

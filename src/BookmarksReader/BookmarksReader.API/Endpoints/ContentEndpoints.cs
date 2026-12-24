@@ -127,6 +127,9 @@ public static class ContentEndpoints
             library.GetDescription(id) is { } description
                 ? Results.Ok(description)
                 : Results.NotFound(new { error = $"There is no description {id}." }));
+
+        app.MapGet("/api/descriptions/{id:long}/videos", (long id, LibraryService library) =>
+            Results.Ok(library.GetDescriptionVideos(id)));
         app.MapDelete("/api/bookmarks/{id:long}", (long id, LibraryService library) =>
             library.DeleteBookmark(id)
                 ? Results.NoContent()

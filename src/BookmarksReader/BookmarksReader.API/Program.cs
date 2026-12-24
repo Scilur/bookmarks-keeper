@@ -65,6 +65,14 @@ var youTubeMaxDelay = ReadDelaySeconds(
     builder.Configuration["YouTube:DelayMaxSeconds"],
     "YOUTUBE_DELAY_MAX_SECONDS",
     YoutubeVideoProcessor.DefaultMaxDelay);
+var youTubeMaxChannelVideos = ReadMaxVideos(
+    builder.Configuration["YouTube:MaxChannelVideos"],
+    "YOUTUBE_MAX_CHANNEL_VIDEOS",
+    SettingsService.DefaultMaxChannelVideos);
+var youTubeMaxPlaylistVideos = ReadMaxVideos(
+    builder.Configuration["YouTube:MaxPlaylistVideos"],
+    "YOUTUBE_MAX_PLAYLIST_VIDEOS",
+    SettingsService.DefaultMaxPlaylistVideos);
 
 // Editable settings live in their own JSON file; the environment values are only the defaults
 // used until the file is saved for the first time.
@@ -76,7 +84,11 @@ var settingsPath = Path.GetFullPath(
 
 builder.Services.AddSingleton(_ => new SettingsService(
     settingsPath,
-    new AppSettings(new YoutubeDelaySettings(youTubeMinDelay.TotalSeconds, youTubeMaxDelay.TotalSeconds))));
+    new AppSettings(new YoutubeSettings(
+        youTubeMinDelay.TotalSeconds,
+        youTubeMaxDelay.TotalSeconds,
+        youTubeMaxChannelVideos,
+        youTubeMaxPlaylistVideos))));
 
 builder.Services.AddSingleton<ILinkProcessorFactory>(provider =>
 {
@@ -90,6 +102,19 @@ builder.Services.AddSingleton<ILinkProcessorFactory>(provider =>
             return new YoutubeDelayRange(
                 TimeSpan.FromSeconds(youtube.DelayMinSeconds),
                 TimeSpan.FromSeconds(youtube.DelayMaxSeconds));
+        }),
+        new YoutubeCollectionProcessor(youTubeApiKey, httpClient: null, delayProvider: () =>
+        {
+            var youtube = settings.Current.Youtube;
+            return new YoutubeDelayRange(
+                TimeSpan.FromSeconds(youtube.DelayMinSeconds),
+                TimeSpan.FromSeconds(youtube.DelayMaxSeconds));
+        }, limitProvider: () =>
+        {
+            var youtube = settings.Current.Youtube;
+            return new YoutubeCollectionLimits(
+                youtube.MaxChannelVideos ?? SettingsService.DefaultMaxChannelVideos,
+                youtube.MaxPlaylistVideos ?? SettingsService.DefaultMaxPlaylistVideos);
         }),
         new HtmlPageProcessor(),
     });
@@ -109,6 +134,10 @@ app.Logger.LogInformation(
     currentSettings.Current.Youtube.DelayMinSeconds,
     currentSettings.Current.Youtube.DelayMaxSeconds,
     currentSettings.Path);
+app.Logger.LogInformation(
+    "YouTube collection video limits: channel {ChannelLimit}, playlist {PlaylistLimit} (0 = unlimited)",
+    currentSettings.Current.Youtube.MaxChannelVideos,
+    currentSettings.Current.Youtube.MaxPlaylistVideos);
 
 if (generatedToken)
 {
@@ -300,6 +329,21 @@ static TimeSpan ReadDelaySeconds(string? configured, string environmentVariable,
 
     return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds >= 0
         ? TimeSpan.FromSeconds(seconds)
+        : fallback;
+}
+
+// Reads the cap on the number of videos taken from one channel or playlist;
+// an absent or invalid value falls back to the default, 0 means no limit.
+static int ReadMaxVideos(string? configured, string environmentVariable, int fallback)
+{
+    var raw = Environment.GetEnvironmentVariable(environmentVariable);
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        raw = configured;
+    }
+
+    return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= 0
+        ? value
         : fallback;
 }
 
