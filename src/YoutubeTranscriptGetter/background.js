@@ -327,12 +327,48 @@ async function loadConfig() {
   }
 
   const config = await response.json();
+  let storedApiUrl = '';
 
-  if (!config.apiUrl) {
-    throw new Error('config.json must contain "apiUrl".');
+  try {
+    const stored = await chrome.storage.local.get({ apiUrl: '' });
+    storedApiUrl = stored.apiUrl || '';
+  } catch (error) {
+    console.warn('[transcript-getter] could not read the saved API base URL', error);
   }
 
+  const apiUrl = normalizeApiUrl(storedApiUrl) || normalizeApiUrl(config.apiUrl);
+
+  if (!apiUrl) {
+    throw new Error(
+      'API base URL is not configured: enter it in the popup or set "apiUrl" in config.json.'
+    );
+  }
+
+  config.apiUrl = apiUrl;
   return config;
+}
+
+function normalizeApiUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    return null;
+  }
+
+  try {
+    const url = new URL(value.trim());
+
+    if (!['http:', 'https:'].includes(url.protocol)
+      || !url.hostname
+      || url.username
+      || url.password
+      || url.search
+      || url.hash) {
+      return null;
+    }
+
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch (error) {
+    return null;
+  }
 }
 
 function navigateTabAndWait(tabId, url) {
